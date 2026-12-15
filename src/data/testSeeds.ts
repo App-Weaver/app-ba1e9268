@@ -109,4 +109,28 @@ export const TEST_SEEDS: Readonly<Record<string, () => GeneratedBoard>> = {
     scrambleMoves: [],
     inverseMoves: [],
   }),
+
+  "test-replay-ready": () => ({
+    seed: "test-replay-ready",
+    grid: makeGridFromStrings(
+      ["SLATE", "TRACE", "PLATE", "BOARD", "RANEC"],
+      [
+        [true, true, true, true, true],
+        [true, true, true, true, true],
+        [true, true, true, true, true],
+        [true, true, true, true, true],
+        [false, false, false, false, false],
+      ],
+    ),
+    solutionGrid: [
+      ["S", "L", "A", "T", "E"],
+      ["T", "R", "A", "C", "E"],
+      ["P", "L", "A", "T", "E"],
+      ["B", "O", "A", "R", "D"],
+      ["C", "R", "A", "N", "E"],
+    ],
+    parSlides: 2,
+    scrambleMoves: [{ axis: "row", index: 4, delta: -1 }],
+    inverseMoves: [{ axis: "row", index: 4, delta: 1 }],
+  }),
 };

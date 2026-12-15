@@ -1,6 +1,8 @@
 // Curated, clean English 2-5 letter dictionary for Letterpress Lock.
 // Favors recognizable everyday words (including common 2-letter glue words); excludes obscure abbreviations and offensive terms.
 
+import { SOLUTION_WORD_POOL } from "./solutionClues";
+
 export const WORDS_2: readonly string[] = [
   "AM", "AN", "AS", "AT", "AX", "BE", "BY", "DO", "EX", "GO",
   "HA", "HE", "HI", "HO", "IF", "IN", "IS", "IT", "MA", "ME",
@@ -293,6 +295,7 @@ export const DICTIONARY: ReadonlySet<string> = new Set<string>([
   ...WORDS_3,
   ...WORDS_4,
   ...WORDS_5,
+  ...SOLUTION_WORD_POOL,
 ]);
 
 export function isValidDictionaryWord(word: string): boolean {

@@ -20,6 +20,51 @@ export type GameStatus = "playing" | "final_stamp" | "full_press" | "proof_sheet
 
 export type GolfMedal = "gold" | "silver" | "bronze";
 
+export type PracticeDifficulty = "apprentice" | "journeyman" | "master";
+
+export interface DifficultyPreset {
+  readonly id: PracticeDifficulty;
+  readonly label: string;
+  readonly scrambleMin: number;
+  readonly scrambleMax: number;
+  readonly parSlides: number;
+  readonly description: string;
+}
+
+export const DIFFICULTY_PRESETS: Readonly<Record<PracticeDifficulty, DifficultyPreset>> = {
+  apprentice: {
+    id: "apprentice",
+    label: "Apprentice",
+    scrambleMin: 4,
+    scrambleMax: 4,
+    parSlides: 18,
+    description: "4-move scramble · 5 Riveted anchors · Par 18",
+  },
+  journeyman: {
+    id: "journeyman",
+    label: "Journeyman",
+    scrambleMin: 5,
+    scrambleMax: 7,
+    parSlides: 15,
+    description: "5–7 move scramble · 3–5 Riveted anchors · Par 15",
+  },
+  master: {
+    id: "master",
+    label: "Master",
+    scrambleMin: 8,
+    scrambleMax: 10,
+    parSlides: 12,
+    description: "8–10 move scramble · Un-riveted · Par 12",
+  },
+};
+
+export interface SolutionClue {
+  readonly direction: "across" | "down";
+  readonly index: number;
+  readonly word: string;
+  readonly definition: string;
+}
+
 export interface SlideMove {
   readonly axis: Axis;
   readonly index: number;
@@ -66,7 +111,10 @@ export interface HistorySnapshot {
 export interface GameState {
   readonly seed: string;
   readonly mode: "daily" | "practice";
+  readonly difficulty?: PracticeDifficulty;
   readonly grid: Grid;
+  readonly initialGrid: Grid;
+  readonly inverseMoves: readonly SlideMove[];
   readonly solutionGrid: readonly (readonly string[])[];
   readonly parSlides: number;
   readonly slidesRemaining: number;
@@ -83,6 +131,7 @@ export interface GameState {
 
 export interface GeneratedBoard {
   readonly seed: string;
+  readonly difficulty?: PracticeDifficulty;
   readonly grid: Grid;
   readonly solutionGrid: readonly (readonly string[])[];
   readonly parSlides: number;

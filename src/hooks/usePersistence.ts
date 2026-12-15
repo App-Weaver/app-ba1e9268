@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { countLockedTiles, generateShareGrid } from "@/engine/engine";
+import { generateBoard } from "@/engine/generator";
 import type { GameState } from "@/engine/types";
 import { EMPTY_META_STATS, type PressMetaStats } from "@/lib/mastery";
 
@@ -17,6 +18,14 @@ export function loadSavedGame(seed: string, mode: "daily" | "practice"): GameSta
     if (!raw) return null;
     const parsed = JSON.parse(raw) as GameState;
     if (parsed && parsed.seed === seed && Array.isArray(parsed.grid) && parsed.grid.length === 5) {
+      if (!Array.isArray(parsed.initialGrid) || !Array.isArray(parsed.inverseMoves)) {
+        const fresh = generateBoard(seed, { difficulty: parsed.difficulty });
+        return {
+          ...parsed,
+          initialGrid: fresh.grid,
+          inverseMoves: fresh.inverseMoves,
+        };
+      }
       return parsed;
     }
     return null;

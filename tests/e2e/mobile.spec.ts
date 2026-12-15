@@ -205,4 +205,47 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await page.getByTestId("tutorial-done-button").click();
     await expect(modal).not.toBeVisible();
   });
+
+  test("supports Practice Difficulty Presets, Crossword Clues modal, and Post-Run Solution Replay", async ({
+    page,
+  }) => {
+    // 1. Practice Difficulty Presets: Apprentice (5 rivets) vs Master (0 rivets)
+    await page.goto("/?seed=test-fixed-board");
+    await page.getByTestId("difficulty-apprentice").click();
+    expect(await page.locator('[data-riveted="true"]').count()).toBe(5);
+    await page.getByTestId("difficulty-master").click();
+    expect(await page.locator('[data-riveted="true"]').count()).toBe(0);
+
+    // 2. Crossword Clues modal opens with definitions for the intended solution words
+    await page.getByTestId("clues-button").click();
+    const cluesModal = page.getByTestId("clues-modal");
+    await expect(cluesModal).toBeVisible();
+    await expect(cluesModal).toContainText("Solution Word Definitions");
+    expect(await cluesModal.locator('[data-testid^="clue-item-"]').count()).toBeGreaterThanOrEqual(5);
+    await page.getByTestId("clues-close-button").click();
+    await expect(cluesModal).not.toBeVisible();
+
+    // 3. Post-Run Solution Replay animates the generator's inverse slide sequence on the board
+    await page.goto("/?seed=test-replay-ready");
+    // Slide row 4 right by 1 to form CRANE, then stamp to reach Proof Sheet
+    await dragFromTile(page, page.getByTestId("tile-4-1"), [{ dx: 70, dy: 0 }]);
+    await page.getByTestId("tile-4-0").click();
+    await page.getByTestId("stamp-word-button").click();
+
+    await expect(page.getByTestId("replay-solution-button")).toBeVisible();
+    await page.getByTestId("replay-solution-button").click();
+
+    const replayControls = page.getByTestId("replay-controls");
+    await expect(replayControls).toBeVisible();
+    // Step to final solution alignment if not already auto-stepped
+    const nextBtn = page.getByTestId("replay-next-button");
+    if (await nextBtn.isEnabled()) {
+      await nextBtn.click();
+    }
+    await expect(replayControls).toContainText("Aligned in 1 slides!");
+    expect(await getRowLetters(page, 4)).toBe("CRANE");
+
+    await page.getByTestId("replay-close-button").click();
+    await expect(page.getByTestId("share-preview")).toBeVisible();
+  });
 });

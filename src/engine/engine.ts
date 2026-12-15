@@ -63,7 +63,10 @@ export function createGameState(
   return {
     seed: board.seed,
     mode,
+    difficulty: board.difficulty,
     grid: board.grid,
+    initialGrid: board.grid,
+    inverseMoves: board.inverseMoves,
     solutionGrid: board.solutionGrid,
     parSlides: board.parSlides,
     slidesRemaining: board.parSlides,

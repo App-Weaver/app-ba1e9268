@@ -9,7 +9,7 @@ import {
   stampWord,
   undoMove,
 } from "@/engine/engine";
-import { generateBoard } from "@/engine/generator";
+import { generateBoard, getSolutionClues } from "@/engine/generator";
 import { skipWrapGrid } from "@/engine/skipWrap";
 import {
   DEFAULT_PAR_SLIDES,
@@ -475,5 +475,41 @@ describe("Deterministic Daily Board Generator", () => {
     expect(nudge?.index).toBe(0);
     expect(nudge?.delta).toBe(1);
     expect(nudge?.word).toBe("CRANE");
+  });
+
+  it("supports Practice Difficulty Presets (Apprentice, Journeyman, Master) with distinct anchors, scrambles, and Par", () => {
+    const apprentice = generateBoard("preset-seed-1", { difficulty: "apprentice" });
+    const journeyman = generateBoard("preset-seed-1", { difficulty: "journeyman" });
+    const master = generateBoard("preset-seed-1", { difficulty: "master" });
+
+    // Apprentice: 5 Riveted anchors, 4 scramble moves, Par 18
+    expect(apprentice.grid.flat().filter((t) => t.riveted).length).toBe(5);
+    expect(apprentice.scrambleMoves.length).toBe(4);
+    expect(apprentice.parSlides).toBe(18);
+
+    // Journeyman: 3-5 Riveted anchors, 5-7 scramble moves, Par 15
+    const jRivets = journeyman.grid.flat().filter((t) => t.riveted).length;
+    expect(jRivets).toBeGreaterThanOrEqual(3);
+    expect(jRivets).toBeLessThanOrEqual(5);
+    expect(journeyman.scrambleMoves.length).toBeGreaterThanOrEqual(5);
+    expect(journeyman.scrambleMoves.length).toBeLessThanOrEqual(7);
+    expect(journeyman.parSlides).toBe(15);
+
+    // Master: 0 Riveted anchors (un-riveted), 8-10 scramble moves, Par 12
+    expect(master.grid.flat().filter((t) => t.riveted).length).toBe(0);
+    expect(master.scrambleMoves.length).toBeGreaterThanOrEqual(8);
+    expect(master.scrambleMoves.length).toBeLessThanOrEqual(10);
+    expect(master.parSlides).toBe(12);
+  });
+
+  it("provides crossword-style definitions for every intended solution word", () => {
+    const board = generateBoard("2026-12-15");
+    const clues = getSolutionClues(board.solutionGrid);
+    expect(clues.length).toBeGreaterThanOrEqual(5);
+    for (const clue of clues) {
+      expect(clue.word).toHaveLength(5);
+      expect(clue.definition.length).toBeGreaterThan(5);
+      expect(clue.definition).not.toContain("Valid 5-letter English word");
+    }
   });
 });

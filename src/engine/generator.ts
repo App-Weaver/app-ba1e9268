@@ -1,14 +1,18 @@
-import { WORDS_5 } from "@/data/dictionary";
+import { isValidDictionaryWord } from "@/data/dictionary";
+import { getWordDefinition, SOLUTION_WORD_POOL } from "@/data/solutionClues";
 import { TEST_SEEDS } from "@/data/testSeeds";
 import { createPrng, randomInt, shuffleDeterministic } from "./prng";
 import { skipWrapGrid } from "./skipWrap";
 import {
   BOARD_SIZE,
   DEFAULT_PAR_SLIDES,
+  DIFFICULTY_PRESETS,
   type Axis,
   type GeneratedBoard,
   type Grid,
+  type PracticeDifficulty,
   type SlideMove,
+  type SolutionClue,
   type Tile,
 } from "./types";
 
@@ -28,7 +32,7 @@ function getPairIndex(): Map<string, string[]> {
     [1, 4],
     [2, 4],
   ];
-  for (const w of WORDS_5) {
+  for (const w of SOLUTION_WORD_POOL) {
     for (const [c1, c2] of pairs) {
       const key = `${c1}:${w[c1]}|${c2}:${w[c2]}`;
       let list = idx.get(key);
@@ -67,7 +71,7 @@ function constructSolutionGrid(rng: () => number): string[][] {
     [2, 4],
   ];
 
-  const shuffledAnchors = shuffleDeterministic(WORDS_5, rng);
+  const shuffledAnchors = shuffleDeterministic(SOLUTION_WORD_POOL, rng);
 
   for (let attempt = 0; attempt < 90; attempt++) {
     const [c1, c2] = anchorPairs[Math.floor(rng() * anchorPairs.length)];
@@ -165,8 +169,28 @@ const RIVET_PATTERNS: readonly {
 function buildInitialGrid(
   solution: readonly (readonly string[])[],
   rng: () => number,
+  difficulty: PracticeDifficulty = "journeyman",
 ): Grid {
-  const pattern = RIVET_PATTERNS[Math.floor(rng() * RIVET_PATTERNS.length)];
+  if (difficulty === "master") {
+    return solution.map((row, r) =>
+      row.map(
+        (letter, c): Tile => ({
+          id: `t-${r}-${c}`,
+          letter,
+          locked: false,
+          riveted: false,
+          intersections: 0,
+          lockedAxes: [],
+        }),
+      ),
+    );
+  }
+
+  // Apprentice always gets 5 Riveted anchors (4 corners + center); Journeyman picks 3–5 anchors
+  const pattern =
+    difficulty === "apprentice"
+      ? RIVET_PATTERNS[1]
+      : RIVET_PATTERNS[Math.floor(rng() * RIVET_PATTERNS.length)];
   const rivetSet = new Set(pattern.coords.map(([r, c]) => `${r},${c}`));
 
   return solution.map((row, r) =>
@@ -200,21 +224,33 @@ function gridsHaveSameLetters(
  * Generates a deterministic Daily or Practice board from `seed`.
  * Never uses Math.random().
  */
+export interface GenerateBoardOptions {
+  readonly parSlides?: number;
+  readonly difficulty?: PracticeDifficulty;
+}
+
 export function generateBoard(
   seed: string,
-  parSlides: number = DEFAULT_PAR_SLIDES,
+  options?: number | GenerateBoardOptions,
 ): GeneratedBoard {
   const testFactory = TEST_SEEDS[seed];
   if (testFactory) {
     return testFactory();
   }
 
+  const difficulty: PracticeDifficulty =
+    typeof options === "object" && options?.difficulty ? options.difficulty : "journeyman";
+  const preset = DIFFICULTY_PRESETS[difficulty];
+  const parSlides =
+    typeof options === "number"
+      ? options
+      : (options?.parSlides ?? preset.parSlides ?? DEFAULT_PAR_SLIDES);
+
   const rng = createPrng(seed);
   const solutionGrid = constructSolutionGrid(rng);
-  let grid = buildInitialGrid(solutionGrid, rng);
+  let grid = buildInitialGrid(solutionGrid, rng, difficulty);
 
-  // Cap scramble depth at 5–7 slides so several words stay 1 slide away on Turn 1
-  const scrambleCount = randomInt(rng, 5, 7);
+  const scrambleCount = randomInt(rng, preset.scrambleMin, preset.scrambleMax);
   // Favor gentle 1-tile shifts so words stay visually recognizable and approachable
   const deltas = [-1, -1, 1, 1, -2, 2] as const;
   const scrambleMoves: SlideMove[] = [];
@@ -223,7 +259,7 @@ export function generateBoard(
   let lastIndex = -1;
   let attempts = 0;
 
-  while (scrambleMoves.length < scrambleCount && attempts < 40) {
+  while (scrambleMoves.length < scrambleCount && attempts < 60) {
     attempts++;
     let axis: Axis;
     let index: number;
@@ -255,12 +291,52 @@ export function generateBoard(
 
   return {
     seed,
+    difficulty,
     grid,
     solutionGrid,
     parSlides,
     scrambleMoves,
     inverseMoves,
   };
+}
+
+/**
+ * Extracts crossword-style Across & Down definitions for all valid 5-letter words
+ * in the intended solution grid.
+ */
+export function getSolutionClues(
+  solutionGrid: readonly (readonly string[])[],
+): SolutionClue[] {
+  const clues: SolutionClue[] = [];
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    const word = solutionGrid[r]?.join("") ?? "";
+    if (word.length === BOARD_SIZE && isValidDictionaryWord(word)) {
+      clues.push({
+        direction: "across",
+        index: r + 1,
+        word,
+        definition: getWordDefinition(word),
+      });
+    }
+  }
+
+  for (let c = 0; c < BOARD_SIZE; c++) {
+    let word = "";
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      word += solutionGrid[r]?.[c] ?? "";
+    }
+    if (word.length === BOARD_SIZE && isValidDictionaryWord(word)) {
+      clues.push({
+        direction: "down",
+        index: c + 1,
+        word,
+        definition: getWordDefinition(word),
+      });
+    }
+  }
+
+  return clues;
 }
 
 /**

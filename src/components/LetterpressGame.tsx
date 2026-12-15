@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Pause, Play, Printer } from "lucide-react";
 import {
   applySlide,
   computeGolfMedal,
@@ -11,7 +12,16 @@ import {
   undoMove,
 } from "@/engine/engine";
 import { generateBoard, getLocalDateSeed } from "@/engine/generator";
-import type { Axis, Coord, GameState, NudgeHint, ValidWord } from "@/engine/types";
+import { skipWrapGrid } from "@/engine/skipWrap";
+import {
+  DIFFICULTY_PRESETS,
+  type Axis,
+  type Coord,
+  type GameState,
+  type NudgeHint,
+  type PracticeDifficulty,
+  type ValidWord,
+} from "@/engine/types";
 import { findBestNudge, validateSelection } from "@/engine/validator";
 import { useAudioHaptics } from "@/hooks/useAudioHaptics";
 import { useBoardGesture } from "@/hooks/useBoardGesture";
@@ -21,6 +31,7 @@ import { Board } from "./Board";
 import { Header } from "./Header";
 import type { BurstEvent } from "./ParticleBurst";
 import { ProofSheetModal } from "./ProofSheetModal";
+import { SolutionCluesModal } from "./SolutionCluesModal";
 import { StampBar } from "./StampBar";
 import { VisualTutorialModal } from "./VisualTutorialModal";
 
@@ -31,8 +42,12 @@ interface LetterpressGameProps {
   user: { name: string; email: string } | null;
 }
 
-function buildInitialGame(seed: string, mode: "daily" | "practice"): GameState {
-  const board = generateBoard(seed);
+function buildInitialGame(
+  seed: string,
+  mode: "daily" | "practice",
+  difficulty: PracticeDifficulty = "journeyman",
+): GameState {
+  const board = generateBoard(seed, { difficulty });
   return createGameState(board, mode);
 }
 
@@ -40,12 +55,17 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
   const resolvedSeed = initialSeed?.trim() || getLocalDateSeed();
   const initialMode: "daily" | "practice" = initialSeed?.trim() ? "practice" : "daily";
 
+  const [practiceDifficulty, setPracticeDifficulty] = useState<PracticeDifficulty>("journeyman");
   const [state, setState] = useState<GameState>(() =>
-    buildInitialGame(resolvedSeed, initialMode),
+    buildInitialGame(resolvedSeed, initialMode, "journeyman"),
   );
   const [selectedCoords, setSelectedCoords] = useState<Coord[]>([]);
   const [showProofSheet, setShowProofSheet] = useState(false);
+  const [showClues, setShowClues] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
+  const [replayActive, setReplayActive] = useState(false);
+  const [replayStep, setReplayStep] = useState(0);
+  const [replayPlaying, setReplayPlaying] = useState(false);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
   const [nudgeHint, setNudgeHint] = useState<NudgeHint | null>(null);
   const [aiTip, setAiTip] = useState<string | null>(null);
@@ -309,15 +329,82 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
     audio.playDetentTick();
   }, [state, selectedCoords.length, audio, showTempFeedback]);
 
-  const startPracticeBoard = useCallback(() => {
-    const stamp = `${getLocalDateSeed()}-p${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
+  const startPracticeBoard = useCallback(
+    (overrideDifficulty?: PracticeDifficulty) => {
+      const nextDiff = overrideDifficulty ?? practiceDifficulty;
+      if (overrideDifficulty) {
+        setPracticeDifficulty(overrideDifficulty);
+      }
+      const stamp = `${getLocalDateSeed()}-${nextDiff[0]}${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
+      setSelectedCoords([]);
+      setNudgeHint(null);
+      setAiTip(null);
+      setFeedbackText(null);
+      setShowProofSheet(false);
+      setReplayActive(false);
+      setReplayPlaying(false);
+      setReplayStep(0);
+      setState(buildInitialGame(stamp, "practice", nextDiff));
+    },
+    [practiceDifficulty],
+  );
+
+  const handleStartReplay = useCallback(() => {
+    if (state.inverseMoves.length === 0) return;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setShowProofSheet(false);
     setSelectedCoords([]);
     setNudgeHint(null);
-    setAiTip(null);
-    setFeedbackText(null);
-    setShowProofSheet(false);
-    setState(buildInitialGame(stamp, "practice"));
+    setReplayStep(0);
+    setReplayActive(true);
+    setReplayPlaying(!prefersReducedMotion);
+  }, [state.inverseMoves.length]);
+
+  const handleCloseReplay = useCallback(() => {
+    setReplayActive(false);
+    setReplayPlaying(false);
+    setShowProofSheet(true);
   }, []);
+
+  useEffect(() => {
+    if (!replayActive || !replayPlaying) return;
+    if (replayStep >= state.inverseMoves.length) {
+      queueMicrotask(() => setReplayPlaying(false));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setReplayStep((prev) => {
+        const next = Math.min(state.inverseMoves.length, prev + 1);
+        return next;
+      });
+      audio.playDetentTick();
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [replayActive, replayPlaying, replayStep, state.inverseMoves.length, audio]);
+
+  const replayGrid = useMemo(() => {
+    if (!replayActive) return state.grid;
+    let g = state.initialGrid;
+    const steps = Math.min(replayStep, state.inverseMoves.length);
+    for (let i = 0; i < steps; i++) {
+      const m = state.inverseMoves[i];
+      g = skipWrapGrid(g, m.axis, m.index, m.delta).grid;
+    }
+    return g;
+  }, [replayActive, replayStep, state.grid, state.initialGrid, state.inverseMoves]);
+
+  const replayHighlight: NudgeHint | null = useMemo(() => {
+    if (!replayActive || replayStep >= state.inverseMoves.length) return null;
+    const nextMove = state.inverseMoves[replayStep];
+    return {
+      axis: nextMove.axis,
+      index: nextMove.index,
+      delta: nextMove.delta,
+      word: "",
+    };
+  }, [replayActive, replayStep, state.inverseMoves]);
 
   const handleSwitchMode = useCallback(
     (targetMode: "daily" | "practice") => {
@@ -330,8 +417,10 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
       setAiTip(null);
       setFeedbackText(null);
       setShowProofSheet(false);
+      setReplayActive(false);
+      setReplayPlaying(false);
       const saved = loadSavedGame(dailySeed, "daily");
-      setState(saved ?? buildInitialGame(dailySeed, "daily"));
+      setState(saved ?? buildInitialGame(dailySeed, "daily", "journeyman"));
     },
     [startPracticeBoard],
   );
@@ -379,7 +468,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
     handleTilePointerCancel,
   } = useBoardGesture({
     grid: state.grid,
-    canSlide: state.status === "playing",
+    canSlide: state.status === "playing" && !replayActive,
     onCommitSlide: handleCommitSlide,
     onTapTile: handleTapTile,
     onDetentTick: audio.playDetentTick,
@@ -404,10 +493,39 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
         seed={state.seed}
         muted={audio.muted}
         onToggleMute={audio.toggleMute}
+        onOpenClues={() => setShowClues(true)}
         onOpenTutorial={() => setShowTutorial(true)}
         onSwitchMode={handleSwitchMode}
         user={user}
       />
+
+      {/* Practice Difficulty Presets bar (Apprentice, Journeyman, Master) */}
+      {state.mode === "practice" && !replayActive && (
+        <div
+          aria-label="Practice difficulty presets"
+          className="mt-1 grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#f3eadc] p-1"
+        >
+          {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
+            const preset = DIFFICULTY_PRESETS[tierId];
+            const active = (state.difficulty ?? practiceDifficulty) === tierId;
+            return (
+              <button
+                key={tierId}
+                type="button"
+                data-testid={`difficulty-${tierId}`}
+                onClick={() => startPracticeBoard(tierId)}
+                className={`rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] ${
+                  active
+                    ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                    : "text-[#5e5145] hover:bg-[#e6dbca]"
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Compact HUD Strip */}
       <section
@@ -459,12 +577,12 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
       <div className="flex flex-1 items-center justify-center py-1">
         <Board
           boardRef={boardRef}
-          grid={state.grid}
-          validWords={state.validWords}
-          selectedCoords={selectedCoords}
-          recentlyStampedKeys={recentlyStampedKeys}
+          grid={replayActive ? replayGrid : state.grid}
+          validWords={replayActive ? [] : state.validWords}
+          selectedCoords={replayActive ? [] : selectedCoords}
+          recentlyStampedKeys={replayActive ? new Set() : recentlyStampedKeys}
           dragState={dragState}
-          nudgeHint={nudgeHint}
+          nudgeHint={replayActive ? replayHighlight : nudgeHint}
           shakeLevel={shakeLevel}
           bursts={bursts}
           onTilePointerDown={handleTilePointerDown}
@@ -474,37 +592,128 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
         />
       </div>
 
-      {/* Lower Thumb-Zone Stamp Bar & Action Controls */}
-      <StampBar
-        status={state.status}
-        slidesUsed={state.slidesUsed}
-        parSlides={state.parSlides}
-        selectedWord={selectedWord}
-        selectedLetters={selectedLetters}
-        validWordsCount={state.validWords.length}
-        canUndo={state.history.length > 0}
-        feedbackText={feedbackText}
-        aiTip={aiTip}
-        aiLoading={aiLoading}
-        onStamp={handleStamp}
-        onClearSelection={() => setSelectedCoords([])}
-        onUndo={handleUndo}
-        onCycleWord={handleCycleWord}
-        onFinishProofSheet={handleFinishProofSheet}
-        onNudge={handleNudge}
-        onRequestAiTip={() => void handleRequestAiTip()}
-        onNewPractice={startPracticeBoard}
-        onOpenProofSheet={() => setShowProofSheet(true)}
-      />
+      {/* Lower Thumb-Zone: Solution Replay Bar OR Stamp Bar */}
+      {replayActive ? (
+        <section
+          data-testid="replay-controls"
+          aria-label="Solution replay controls"
+          className="animate-notice-in flex w-full flex-col gap-2 rounded-2xl border border-[#d6c9b8] bg-[#faf5ec] p-3 shadow-xs"
+        >
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-[#9e3b24]">
+              Solution Replay ({replayStep}/{state.inverseMoves.length})
+            </span>
+            <span className="font-mono text-[11px] text-[#5e5145]">
+              {replayStep >= state.inverseMoves.length
+                ? `Aligned in ${state.inverseMoves.length} slides!`
+                : (() => {
+                    const m = state.inverseMoves[replayStep];
+                    const lane = m.axis === "row" ? `Row ${m.index + 1}` : `Col ${m.index + 1}`;
+                    const arrow =
+                      m.axis === "row" ? (m.delta > 0 ? "→" : "←") : m.delta > 0 ? "↓" : "↑";
+                    return `Next: ${lane} ${arrow} ${Math.abs(m.delta)}`;
+                  })()}
+            </span>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              data-testid="replay-prev-button"
+              onClick={() => {
+                setReplayPlaying(false);
+                setReplayStep((s) => Math.max(0, s - 1));
+              }}
+              disabled={replayStep === 0}
+              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-white px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Prev</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="replay-play-toggle"
+              onClick={() => {
+                if (replayStep >= state.inverseMoves.length) {
+                  setReplayStep(0);
+                  setReplayPlaying(true);
+                } else {
+                  setReplayPlaying((p) => !p);
+                }
+              }}
+              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#9e3b24] px-2 text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-95"
+            >
+              {replayPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <span>{replayPlaying ? "Pause" : replayStep >= state.inverseMoves.length ? "Again" : "Play"}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="replay-next-button"
+              onClick={() => {
+                setReplayPlaying(false);
+                setReplayStep((s) => Math.min(state.inverseMoves.length, s + 1));
+                audio.playDetentTick();
+              }}
+              disabled={replayStep >= state.inverseMoves.length}
+              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-white px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+            >
+              <span>Next</span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="replay-close-button"
+              onClick={handleCloseReplay}
+              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#231e1a] px-2 text-xs font-bold text-[#f4ede2] transition hover:bg-[#352e28] active:scale-95"
+            >
+              <Printer className="h-3.5 w-3.5 text-[#d49a3a]" />
+              <span>Proof</span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        <StampBar
+          status={state.status}
+          slidesUsed={state.slidesUsed}
+          parSlides={state.parSlides}
+          selectedWord={selectedWord}
+          selectedLetters={selectedLetters}
+          validWordsCount={state.validWords.length}
+          canUndo={state.history.length > 0}
+          feedbackText={feedbackText}
+          aiTip={aiTip}
+          aiLoading={aiLoading}
+          onStamp={handleStamp}
+          onClearSelection={() => setSelectedCoords([])}
+          onUndo={handleUndo}
+          onCycleWord={handleCycleWord}
+          onFinishProofSheet={handleFinishProofSheet}
+          onNudge={handleNudge}
+          onRequestAiTip={() => void handleRequestAiTip()}
+          onNewPractice={() => startPracticeBoard()}
+          onOpenProofSheet={() => setShowProofSheet(true)}
+        />
+      )}
 
       {showProofSheet && (state.status === "full_press" || state.status === "proof_sheet") && (
         <ProofSheetModal
           state={state}
           metaStats={metaStats}
+          practiceDifficulty={practiceDifficulty}
+          onSelectDifficulty={setPracticeDifficulty}
+          onStartReplay={handleStartReplay}
+          onOpenClues={() => {
+            setShowProofSheet(false);
+            setShowClues(true);
+          }}
           onClose={() => setShowProofSheet(false)}
-          onPlayAgain={startPracticeBoard}
+          onPlayAgain={(diff) => startPracticeBoard(diff)}
         />
       )}
+
+      {showClues && <SolutionCluesModal state={state} onClose={() => setShowClues(false)} />}
 
       {showTutorial && <VisualTutorialModal onClose={handleCloseTutorial} />}
     </main>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Award, Check, Copy, RefreshCw, Sparkles, X } from "lucide-react";
+import { Award, BookText, Check, Copy, Play, RefreshCw, Sparkles, X } from "lucide-react";
 import {
   computeGolfMedal,
   countLockedTiles,
@@ -9,19 +9,31 @@ import {
   generateShareGrid,
   generateShareText,
 } from "@/engine/engine";
-import type { GameState } from "@/engine/types";
+import {
+  DIFFICULTY_PRESETS,
+  type GameState,
+  type PracticeDifficulty,
+} from "@/engine/types";
 import { getClosestMilestone, getCurrentTier, type PressMetaStats } from "@/lib/mastery";
 
 interface ProofSheetModalProps {
   state: GameState;
   metaStats: PressMetaStats;
+  practiceDifficulty: PracticeDifficulty;
+  onSelectDifficulty: (diff: PracticeDifficulty) => void;
+  onStartReplay: () => void;
+  onOpenClues: () => void;
   onClose: () => void;
-  onPlayAgain: () => void;
+  onPlayAgain: (diff?: PracticeDifficulty) => void;
 }
 
 export function ProofSheetModal({
   state,
   metaStats,
+  practiceDifficulty,
+  onSelectDifficulty,
+  onStartReplay,
+  onOpenClues,
   onClose,
   onPlayAgain,
 }: ProofSheetModalProps) {
@@ -202,6 +214,29 @@ export function ProofSheetModal({
           </div>
         </div>
 
+        {/* Post-Run Solution Replay & Crossword Definitions */}
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-testid="replay-solution-button"
+            onClick={onStartReplay}
+            disabled={state.inverseMoves.length === 0}
+            className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2.5 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-[0.98] disabled:opacity-45"
+          >
+            <Play className="h-3.5 w-3.5 text-[#9e3b24]" />
+            <span>Replay Solution</span>
+          </button>
+          <button
+            type="button"
+            data-testid="proof-clues-button"
+            onClick={onOpenClues}
+            className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2.5 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-[0.98]"
+          >
+            <BookText className="h-3.5 w-3.5 text-[#b87b22]" />
+            <span>Word Clues</span>
+          </button>
+        </div>
+
         {critique && (
           <p className="mt-2.5 rounded-xl border border-[#dfd3c2] bg-white/80 p-2.5 text-xs leading-relaxed text-[#3d352e]">
             {critique}
@@ -226,15 +261,36 @@ export function ProofSheetModal({
           <p className="mt-1 text-[11px] text-[#6d5f52]">{milestone.remainingText}</p>
         </div>
 
-        {/* Frictionless 1-tap Play Again (<300ms) */}
+        {/* Practice Difficulty Preset selector + Frictionless 1-tap Play Again (<300ms) */}
+        <div className="mt-3 grid grid-cols-3 gap-1.5">
+          {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
+            const preset = DIFFICULTY_PRESETS[tierId];
+            const active = practiceDifficulty === tierId;
+            return (
+              <button
+                key={tierId}
+                type="button"
+                onClick={() => onSelectDifficulty(tierId)}
+                className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold transition active:scale-[0.98] ${
+                  active
+                    ? "border-[#231e1a] bg-[#231e1a] text-[#f4ede2]"
+                    : "border-[#d6c9b8] bg-white/70 text-[#5e5145] hover:bg-[#efe6d8]"
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
         <button
           type="button"
           data-testid="play-again-button"
-          onClick={onPlayAgain}
-          className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
+          onClick={() => onPlayAgain(practiceDifficulty)}
+          className="mt-2.5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
         >
           <RefreshCw className="h-4 w-4" />
-          <span>Play Again (New Practice Board)</span>
+          <span>Play Again ({DIFFICULTY_PRESETS[practiceDifficulty].label})</span>
         </button>
       </div>
     </div>
