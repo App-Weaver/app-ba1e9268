@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, LogIn, Volume2, VolumeX } from "lucide-react";
+import { BookOpen, HelpCircle, LogIn, Volume2, VolumeX } from "lucide-react";
 import { SignOutButton } from "@/components/sign-out-button";
 
 interface HeaderProps {
@@ -9,6 +9,7 @@ interface HeaderProps {
   seed: string;
   muted: boolean;
   onToggleMute: () => void;
+  onOpenTutorial: () => void;
   onSwitchMode: (mode: "daily" | "practice") => void;
   user: { name: string; email: string } | null;
 }
@@ -18,6 +19,7 @@ export function Header({
   seed,
   muted,
   onToggleMute,
+  onOpenTutorial,
   onSwitchMode,
   user,
 }: HeaderProps) {
@@ -60,6 +62,16 @@ export function Header({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          data-testid="tutorial-button"
+          onClick={onOpenTutorial}
+          aria-label="How to play tutorial"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#d6c9b8] bg-[#faf5ec] text-[#3d352e] transition hover:bg-[#efe6d8] active:scale-95"
+        >
+          <HelpCircle className="h-4 w-4" />
+        </button>
+
         <button
           type="button"
           onClick={onToggleMute}

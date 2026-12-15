@@ -156,4 +156,27 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await page.getByTestId("nudge-button").click();
     await expect(page.getByTestId("nudge-lane-highlight")).toBeVisible();
   });
+
+  test("visual tutorial opens, runs interactive demos, and closes cleanly", async ({ page }) => {
+    await page.goto("/?seed=test-fixed-board");
+    await page.getByTestId("tutorial-button").click();
+
+    const modal = page.getByTestId("visual-tutorial-modal");
+    await expect(modal).toBeVisible();
+
+    // Step 1 interactive Skip-Wrap demo
+    await page.getByTestId("tutorial-try-slide").click();
+    await expect(modal).toContainText("Wrapped right (+1)");
+
+    // Step 2 interactive Stamp demo
+    await page.getByTestId("tutorial-next-button").click();
+    await page.getByTestId("tutorial-try-stamp").click();
+    await expect(modal).toContainText("Stamped & Locked!");
+
+    // Step 3 Brass Cross & Start Playing
+    await page.getByTestId("tutorial-next-button").click();
+    await expect(modal).toContainText("Cross-Lock for Brass");
+    await page.getByTestId("tutorial-done-button").click();
+    await expect(modal).not.toBeVisible();
+  });
 });

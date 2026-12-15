@@ -21,6 +21,9 @@ import { Header } from "./Header";
 import type { BurstEvent } from "./ParticleBurst";
 import { ProofSheetModal } from "./ProofSheetModal";
 import { StampBar } from "./StampBar";
+import { VisualTutorialModal } from "./VisualTutorialModal";
+
+const TUTORIAL_SEEN_KEY = "letterpress_lock_tutorial_seen_v1";
 
 interface LetterpressGameProps {
   initialSeed?: string | null;
@@ -41,6 +44,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
   );
   const [selectedCoords, setSelectedCoords] = useState<Coord[]>([]);
   const [showProofSheet, setShowProofSheet] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
   const [nudgeHint, setNudgeHint] = useState<NudgeHint | null>(null);
   const [aiTip, setAiTip] = useState<string | null>(null);
@@ -68,11 +72,30 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
           setShowProofSheet(true);
         }
       }
+      // Show visual tutorial once for brand-new players (never block deterministic test-* seeds)
+      if (!resolvedSeed.startsWith("test-")) {
+        try {
+          if (window.localStorage.getItem(TUTORIAL_SEEN_KEY) !== "1") {
+            setShowTutorial(true);
+          }
+        } catch {
+          // Ignore storage errors
+        }
+      }
     });
     return () => {
       active = false;
     };
   }, [resolvedSeed, initialMode]);
+
+  const handleCloseTutorial = useCallback(() => {
+    setShowTutorial(false);
+    try {
+      window.localStorage.setItem(TUTORIAL_SEEN_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   // Persist in-progress / completed board state and trigger meta-loop sync on completion
   useEffect(() => {
@@ -380,6 +403,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
         seed={state.seed}
         muted={audio.muted}
         onToggleMute={audio.toggleMute}
+        onOpenTutorial={() => setShowTutorial(true)}
         onSwitchMode={handleSwitchMode}
         user={user}
       />
@@ -476,6 +500,8 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
           onPlayAgain={startPracticeBoard}
         />
       )}
+
+      {showTutorial && <VisualTutorialModal onClose={handleCloseTutorial} />}
     </main>
   );
 }
