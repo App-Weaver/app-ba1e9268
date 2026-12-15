@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Award, BookText, Check, Copy, Play, RefreshCw, Sparkles, X } from "lucide-react";
+import Link from "next/link";
+import { Award, BookText, Check, Copy, Play, RefreshCw, Sparkles, Trophy, X } from "lucide-react";
 import {
   computeGolfMedal,
   countLockedTiles,
@@ -14,12 +15,14 @@ import {
   type GameState,
   type PracticeDifficulty,
 } from "@/engine/types";
+import { loadSavedPlayerName, savePlayerName } from "@/hooks/usePersistence";
 import { getClosestMilestone, getCurrentTier, type PressMetaStats } from "@/lib/mastery";
 
 interface ProofSheetModalProps {
   state: GameState;
   metaStats: PressMetaStats;
   practiceDifficulty: PracticeDifficulty;
+  defaultPlayerName?: string;
   onSelectDifficulty: (diff: PracticeDifficulty) => void;
   onStartReplay: () => void;
   onOpenClues: () => void;
@@ -31,6 +34,7 @@ export function ProofSheetModal({
   state,
   metaStats,
   practiceDifficulty,
+  defaultPlayerName,
   onSelectDifficulty,
   onStartReplay,
   onOpenClues,
@@ -40,6 +44,12 @@ export function ProofSheetModal({
   const [copied, setCopied] = useState(false);
   const [critique, setCritique] = useState<string | null>(null);
   const [critiqueLoading, setCritiqueLoading] = useState(false);
+  const [playerName, setPlayerName] = useState(
+    () => loadSavedPlayerName() || defaultPlayerName || "",
+  );
+  const [lbSubmitting, setLbSubmitting] = useState(false);
+  const [lbSubmitted, setLbSubmitted] = useState(false);
+  const [lbError, setLbError] = useState<string | null>(null);
 
   const lockedCount = countLockedTiles(state.grid);
   const isFullPress = state.status === "full_press";
@@ -107,6 +117,49 @@ export function ProofSheetModal({
     }
   }
 
+  async function handleSubmitLeaderboard(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = playerName.trim();
+    if (!trimmed) {
+      setLbError("Enter a name to join the leaderboard.");
+      return;
+    }
+    setLbSubmitting(true);
+    setLbError(null);
+    savePlayerName(trimmed);
+    try {
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          playerName: trimmed,
+          seed: state.seed,
+          mode: state.mode,
+          difficulty: state.difficulty ?? practiceDifficulty,
+          medal,
+          score: state.score,
+          slidesUsed: state.slidesUsed,
+          parSlides: state.parSlides,
+          lockedTiles: lockedCount,
+          intersections: state.totalIntersections,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { ok: true }
+        | { ok: false; message?: string }
+        | null;
+      if (data?.ok) {
+        setLbSubmitted(true);
+      } else {
+        setLbError(data?.message ?? "Could not post score.");
+      }
+    } catch {
+      setLbError("Could not reach the leaderboard.");
+    } finally {
+      setLbSubmitting(false);
+    }
+  }
+
   const remainingUnlocked = 25 - lockedCount;
   const diagnosticNote = isFullPress
     ? `Full Press completed in ${state.slidesUsed} ${state.slidesUsed === 1 ? "slide" : "slides"} (${parDelta}) — ${medalMeta.label}!`
@@ -121,7 +174,7 @@ export function ProofSheetModal({
       onClick={onClose}
     >
       <div
-        className="animate-sheet-in relative w-full max-w-sm rounded-2xl border-2 border-[#cbbca8] bg-[#faf5ec] p-5 text-[#231e1a] shadow-2xl"
+        className="animate-sheet-in relative max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border-2 border-[#cbbca8] bg-[#faf5ec] p-5 text-[#231e1a] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -242,6 +295,51 @@ export function ProofSheetModal({
             {critique}
           </p>
         )}
+
+        {/* Post to Public Leaderboard (name only, no login required) */}
+        <form
+          onSubmit={(e) => void handleSubmitLeaderboard(e)}
+          className="mt-2.5 rounded-xl border border-[#dfd3c2] bg-white/80 p-2.5"
+        >
+          <div className="flex items-center justify-between text-[11px] font-bold text-[#4a3e33]">
+            <span className="inline-flex items-center gap-1">
+              <Trophy className="h-3.5 w-3.5 text-[#b87b22]" />
+              Post to Leaderboard
+            </span>
+            <Link href="/leaderboard" className="text-[10px] font-semibold text-[#9e3b24] hover:underline">
+              View Board →
+            </Link>
+          </div>
+          {lbSubmitted ? (
+            <p
+              data-testid="leaderboard-submitted-msg"
+              className="mt-1.5 text-xs font-semibold text-[#2d6a3e]"
+            >
+              Posted as {playerName.trim()}!
+            </p>
+          ) : (
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <input
+                type="text"
+                data-testid="proof-leaderboard-name"
+                value={playerName}
+                onChange={(e) => setPlayerName(e.target.value)}
+                maxLength={24}
+                placeholder="Your name (no login needed)"
+                className="min-w-0 flex-1 rounded-lg border border-[#d6c9b8] bg-[#faf5ec] px-2.5 py-1.5 text-xs text-[#231e1a] outline-none focus:border-[#9e3b24]"
+              />
+              <button
+                type="submit"
+                data-testid="proof-leaderboard-submit"
+                disabled={lbSubmitting}
+                className="shrink-0 rounded-lg bg-[#231e1a] px-3 py-1.5 text-xs font-bold text-[#f4ede2] transition hover:bg-[#352e28] active:scale-95 disabled:opacity-50"
+              >
+                {lbSubmitting ? "…" : "Post"}
+              </button>
+            </div>
+          )}
+          {lbError && <p className="mt-1 text-[11px] text-[#9e3b24]">{lbError}</p>}
+        </form>
 
         {/* Meta-loop Unfinished Momentum milestone */}
         <div className="mt-3 rounded-xl border border-[#dfd3c2] bg-[#f3eadc] p-3">

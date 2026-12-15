@@ -1,3 +1,18 @@
+export type GolfMedal = "gold" | "silver" | "bronze";
+
+export interface CompletedRunSummary {
+  seed: string;
+  mode: "daily" | "practice";
+  status: "full_press" | "proof_sheet";
+  score: number;
+  slidesUsed: number;
+  parSlides: number;
+  lockedTiles: number;
+  intersections: number;
+  medal: GolfMedal;
+  completedAt: string;
+}
+
 export interface PressMetaStats {
   totalRuns: number;
   totalDailiesCompleted: number;
@@ -6,6 +21,13 @@ export interface PressMetaStats {
   totalIntersections: number;
   bestScore: number;
   completedDailySeeds: string[];
+  goldMedals: number;
+  silverMedals: number;
+  bronzeMedals: number;
+  totalSlidesUsed: number;
+  totalParSlides: number;
+  dailyMedals: Record<string, GolfMedal>;
+  recentRuns: CompletedRunSummary[];
 }
 
 export const EMPTY_META_STATS: PressMetaStats = {
@@ -16,6 +38,13 @@ export const EMPTY_META_STATS: PressMetaStats = {
   totalIntersections: 0,
   bestScore: 0,
   completedDailySeeds: [],
+  goldMedals: 0,
+  silverMedals: 0,
+  bronzeMedals: 0,
+  totalSlidesUsed: 0,
+  totalParSlides: 0,
+  dailyMedals: {},
+  recentRuns: [],
 };
 
 export interface MasteryTier {

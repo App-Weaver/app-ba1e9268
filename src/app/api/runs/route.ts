@@ -46,6 +46,7 @@ export async function GET() {
       .map((r) => r.seed);
 
     const stats: PressMetaStats = {
+      ...EMPTY_META_STATS,
       totalRuns: rows.length,
       totalDailiesCompleted: new Set(completedDailySeeds).size,
       totalFullPresses: rows.filter((r) => r.status === "full_press").length,

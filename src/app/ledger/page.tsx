@@ -56,6 +56,7 @@ export default async function LedgerPage() {
   const dailySeeds = runs.filter((r) => r.mode === "daily").map((r) => r.seed);
   const stats: PressMetaStats = runs.length
     ? {
+        ...EMPTY_META_STATS,
         totalRuns: runs.length,
         totalDailiesCompleted: new Set(dailySeeds).size,
         totalFullPresses: runs.filter((r) => r.status === "full_press").length,

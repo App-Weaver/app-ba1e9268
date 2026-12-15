@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play, Printer } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight, Pause, Play, Printer, Shuffle, Sun } from "lucide-react";
 import {
   applySlide,
   computeGolfMedal,
@@ -28,6 +28,7 @@ import { useBoardGesture } from "@/hooks/useBoardGesture";
 import { loadSavedGame, saveGameProgress, usePersistence } from "@/hooks/usePersistence";
 import { getCurrentTier } from "@/lib/mastery";
 import { Board } from "./Board";
+import { DailyArchiveModal } from "./DailyArchiveModal";
 import { Header } from "./Header";
 import { InlineCluesPanel } from "./InlineCluesPanel";
 import type { BurstEvent } from "./ParticleBurst";
@@ -40,7 +41,12 @@ const TUTORIAL_SEEN_KEY = "letterpress_lock_tutorial_seen_v1";
 
 interface LetterpressGameProps {
   initialSeed?: string | null;
+  initialArchiveDate?: string | null;
   user: { name: string; email: string } | null;
+}
+
+function isValidDateSeed(value: string | null | undefined): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
 }
 
 function buildInitialGame(
@@ -52,9 +58,19 @@ function buildInitialGame(
   return createGameState(board, mode);
 }
 
-export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
-  const resolvedSeed = initialSeed?.trim() || getLocalDateSeed();
-  const initialMode: "daily" | "practice" = initialSeed?.trim() ? "practice" : "daily";
+export function LetterpressGame({
+  initialSeed,
+  initialArchiveDate,
+  user,
+}: LetterpressGameProps) {
+  const todaySeed = getLocalDateSeed();
+  const archiveDate = isValidDateSeed(initialArchiveDate) ? initialArchiveDate.trim() : null;
+  const resolvedSeed = archiveDate || initialSeed?.trim() || todaySeed;
+  const initialMode: "daily" | "practice" = archiveDate
+    ? "daily"
+    : initialSeed?.trim()
+      ? "practice"
+      : "daily";
 
   const [practiceDifficulty, setPracticeDifficulty] = useState<PracticeDifficulty>("journeyman");
   const [state, setState] = useState<GameState>(() =>
@@ -63,6 +79,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
   const [selectedCoords, setSelectedCoords] = useState<Coord[]>([]);
   const [showProofSheet, setShowProofSheet] = useState(false);
   const [showClues, setShowClues] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [replayActive, setReplayActive] = useState(false);
   const [replayStep, setReplayStep] = useState(0);
@@ -407,23 +424,33 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
     };
   }, [replayActive, replayStep, state.inverseMoves]);
 
+  const loadDailyByDate = useCallback((dateSeed: string) => {
+    setSelectedCoords([]);
+    setNudgeHint(null);
+    setAiTip(null);
+    setFeedbackText(null);
+    setShowProofSheet(false);
+    setShowArchive(false);
+    setReplayActive(false);
+    setReplayPlaying(false);
+    setReplayStep(0);
+    const saved = loadSavedGame(dateSeed, "daily");
+    setState(saved ?? buildInitialGame(dateSeed, "daily", "journeyman"));
+  }, []);
+
   const handleSwitchMode = useCallback(
-    (targetMode: "daily" | "practice") => {
+    (targetMode: "daily" | "practice" | "archive") => {
+      if (targetMode === "archive") {
+        setShowArchive(true);
+        return;
+      }
       if (targetMode === "practice") {
         startPracticeBoard();
         return;
       }
-      const dailySeed = getLocalDateSeed();
-      setSelectedCoords([]);
-      setAiTip(null);
-      setFeedbackText(null);
-      setShowProofSheet(false);
-      setReplayActive(false);
-      setReplayPlaying(false);
-      const saved = loadSavedGame(dailySeed, "daily");
-      setState(saved ?? buildInitialGame(dailySeed, "daily", "journeyman"));
+      loadDailyByDate(getLocalDateSeed());
     },
-    [startPracticeBoard],
+    [startPracticeBoard, loadDailyByDate],
   );
 
   const handleRequestAiTip = useCallback(async () => {
@@ -487,24 +514,79 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
         ? "bg-[#8a8f98]/20 text-[#424750]"
         : "bg-[#b06b3b]/20 text-[#6e3d1c]";
 
+  const isArchiveActive = state.mode === "daily" && state.seed !== todaySeed;
+
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-md flex-col justify-between overflow-hidden overscroll-none px-3.5 py-2.5 sm:py-4">
+    <main className="mx-auto flex h-dvh w-full max-w-md flex-col justify-between overflow-hidden overscroll-none px-3.5 py-2 sm:py-3.5">
       <Header
-        mode={state.mode}
-        seed={state.seed}
         muted={audio.muted}
         onToggleMute={audio.toggleMute}
-        onOpenClues={() => setShowClues(true)}
         onOpenTutorial={() => setShowTutorial(true)}
-        onSwitchMode={handleSwitchMode}
         user={user}
       />
+
+      {/* Dedicated 3-way Puzzle Mode Switcher: Daily | Practice | Archive */}
+      {!replayActive && (
+        <div
+          role="tablist"
+          aria-label="Puzzle mode switcher"
+          className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#efe6d8] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={state.mode === "daily" && !isArchiveActive}
+            data-testid="mode-daily"
+            onClick={() => handleSwitchMode("daily")}
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition active:scale-[0.98] ${
+              state.mode === "daily" && !isArchiveActive
+                ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                : "text-[#5e5145] hover:bg-[#e5dac9]"
+            }`}
+          >
+            <Sun className="h-3.5 w-3.5" />
+            <span>Daily</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={state.mode === "practice"}
+            data-testid="mode-practice"
+            onClick={() => handleSwitchMode("practice")}
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition active:scale-[0.98] ${
+              state.mode === "practice"
+                ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                : "text-[#5e5145] hover:bg-[#e5dac9]"
+            }`}
+          >
+            <Shuffle className="h-3.5 w-3.5" />
+            <span>Practice</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isArchiveActive}
+            data-testid="mode-archive"
+            onClick={() => handleSwitchMode("archive")}
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition active:scale-[0.98] ${
+              isArchiveActive
+                ? "bg-[#9e3b24] text-white shadow-2xs"
+                : "text-[#5e5145] hover:bg-[#e5dac9]"
+            }`}
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            <span className="truncate">{isArchiveActive ? state.seed.slice(5) : "Archive"}</span>
+          </button>
+        </div>
+      )}
 
       {/* Practice Difficulty Presets bar (Apprentice, Journeyman, Master) */}
       {state.mode === "practice" && !replayActive && (
         <div
           aria-label="Practice difficulty presets"
-          className="mt-1 grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#f3eadc] p-1"
+          className="mt-1 grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#f3eadc] p-0.5"
         >
           {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
             const preset = DIFFICULTY_PRESETS[tierId];
@@ -710,6 +792,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
           state={state}
           metaStats={metaStats}
           practiceDifficulty={practiceDifficulty}
+          defaultPlayerName={user?.name}
           onSelectDifficulty={setPracticeDifficulty}
           onStartReplay={handleStartReplay}
           onOpenClues={() => {
@@ -718,6 +801,16 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
           }}
           onClose={() => setShowProofSheet(false)}
           onPlayAgain={(diff) => startPracticeBoard(diff)}
+        />
+      )}
+
+      {showArchive && (
+        <DailyArchiveModal
+          activeSeed={state.seed}
+          completedDailySeeds={metaStats.completedDailySeeds}
+          dailyMedals={metaStats.dailyMedals}
+          onSelectDate={loadDailyByDate}
+          onClose={() => setShowArchive(false)}
         />
       )}
 

@@ -1,13 +1,37 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { countLockedTiles, generateShareGrid } from "@/engine/engine";
+import { computeGolfMedal, countLockedTiles, generateShareGrid } from "@/engine/engine";
 import { generateBoard } from "@/engine/generator";
 import type { GameState } from "@/engine/types";
-import { EMPTY_META_STATS, type PressMetaStats } from "@/lib/mastery";
+import {
+  EMPTY_META_STATS,
+  type CompletedRunSummary,
+  type GolfMedal,
+  type PressMetaStats,
+} from "@/lib/mastery";
 
 const META_KEY = "letterpress_lock_meta_v1";
 const RUN_PREFIX = "letterpress_lock_run_v1:";
+const PLAYER_NAME_KEY = "letterpress_lock_player_name_v1";
+
+export function loadSavedPlayerName(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(PLAYER_NAME_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function savePlayerName(name: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PLAYER_NAME_KEY, name.trim().slice(0, 24));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadSavedGame(seed: string, mode: "daily" | "practice"): GameState | null {
   if (typeof window === "undefined") return null;
@@ -44,12 +68,19 @@ export function saveGameProgress(state: GameState): void {
   }
 }
 
-function readLocalMeta(): PressMetaStats {
+export function readLocalMeta(): PressMetaStats {
   if (typeof window === "undefined") return EMPTY_META_STATS;
   try {
     const raw = window.localStorage.getItem(META_KEY);
     if (!raw) return EMPTY_META_STATS;
     const parsed = JSON.parse(raw) as Partial<PressMetaStats>;
+    const rawDailyMedals =
+      parsed.dailyMedals && typeof parsed.dailyMedals === "object"
+        ? (parsed.dailyMedals as Record<string, GolfMedal>)
+        : {};
+    const rawRecent = Array.isArray(parsed.recentRuns)
+      ? (parsed.recentRuns as CompletedRunSummary[])
+      : [];
     return {
       totalRuns: Number(parsed.totalRuns) || 0,
       totalDailiesCompleted: Number(parsed.totalDailiesCompleted) || 0,
@@ -60,6 +91,13 @@ function readLocalMeta(): PressMetaStats {
       completedDailySeeds: Array.isArray(parsed.completedDailySeeds)
         ? parsed.completedDailySeeds.filter((s): s is string => typeof s === "string")
         : [],
+      goldMedals: Number(parsed.goldMedals) || 0,
+      silverMedals: Number(parsed.silverMedals) || 0,
+      bronzeMedals: Number(parsed.bronzeMedals) || 0,
+      totalSlidesUsed: Number(parsed.totalSlidesUsed) || 0,
+      totalParSlides: Number(parsed.totalParSlides) || 0,
+      dailyMedals: rawDailyMedals,
+      recentRuns: rawRecent,
     };
   } catch {
     return EMPTY_META_STATS;
@@ -91,6 +129,8 @@ export function usePersistence(isSignedIn: boolean) {
 
       const lockedTiles = countLockedTiles(state.grid);
       const isDaily = state.mode === "daily";
+      const medal = computeGolfMedal(state.slidesUsed, state.parSlides);
+      const medalRank: Record<GolfMedal, number> = { gold: 3, silver: 2, bronze: 1 };
 
       setMetaStats((prev) => {
         const alreadyCompletedDaily = isDaily && prev.completedDailySeeds.includes(state.seed);
@@ -98,6 +138,27 @@ export function usePersistence(isSignedIn: boolean) {
           isDaily && !alreadyCompletedDaily
             ? [...prev.completedDailySeeds, state.seed]
             : prev.completedDailySeeds;
+
+        const nextDailyMedals = { ...prev.dailyMedals };
+        if (isDaily) {
+          const existing = nextDailyMedals[state.seed];
+          if (!existing || medalRank[medal] > medalRank[existing]) {
+            nextDailyMedals[state.seed] = medal;
+          }
+        }
+
+        const summary: CompletedRunSummary = {
+          seed: state.seed,
+          mode: state.mode,
+          status: state.status === "full_press" ? "full_press" : "proof_sheet",
+          score: state.score,
+          slidesUsed: state.slidesUsed,
+          parSlides: state.parSlides,
+          lockedTiles,
+          intersections: state.totalIntersections,
+          medal,
+          completedAt: new Date().toISOString(),
+        };
 
         const next: PressMetaStats = {
           totalRuns: prev.totalRuns + 1,
@@ -107,6 +168,13 @@ export function usePersistence(isSignedIn: boolean) {
           totalIntersections: prev.totalIntersections + state.totalIntersections,
           bestScore: Math.max(prev.bestScore, state.score),
           completedDailySeeds: nextDailySeeds,
+          goldMedals: prev.goldMedals + (medal === "gold" ? 1 : 0),
+          silverMedals: prev.silverMedals + (medal === "silver" ? 1 : 0),
+          bronzeMedals: prev.bronzeMedals + (medal === "bronze" ? 1 : 0),
+          totalSlidesUsed: prev.totalSlidesUsed + state.slidesUsed,
+          totalParSlides: prev.totalParSlides + state.parSlides,
+          dailyMedals: nextDailyMedals,
+          recentRuns: [summary, ...prev.recentRuns].slice(0, 25),
         };
 
         try {

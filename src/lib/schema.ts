@@ -32,6 +32,33 @@ export async function ensurePressSchema(): Promise<boolean> {
     ON press_runs (user_id, updated_at DESC)
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS leaderboard_entries (
+      id BIGSERIAL PRIMARY KEY,
+      player_name TEXT NOT NULL,
+      seed TEXT NOT NULL,
+      mode TEXT NOT NULL CHECK (mode IN ('daily', 'practice')),
+      difficulty TEXT NOT NULL DEFAULT 'journeyman',
+      medal TEXT NOT NULL CHECK (medal IN ('gold', 'silver', 'bronze')),
+      score INTEGER NOT NULL,
+      slides_used INTEGER NOT NULL,
+      par_slides INTEGER NOT NULL,
+      locked_tiles INTEGER NOT NULL,
+      intersections INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_leaderboard_seed_score
+    ON leaderboard_entries (seed, score DESC, slides_used ASC)
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_leaderboard_global_score
+    ON leaderboard_entries (score DESC, slides_used ASC)
+  `;
+
   schemaInitialized = true;
   return true;
 }

@@ -1,0 +1,261 @@
+import { NextResponse } from "next/server";
+import { getSql } from "@/lib/db";
+import { ensurePressSchema } from "@/lib/schema";
+
+export const dynamic = "force-dynamic";
+
+export interface LeaderboardEntry {
+  id: number;
+  playerName: string;
+  seed: string;
+  mode: "daily" | "practice";
+  difficulty: string;
+  medal: "gold" | "silver" | "bronze";
+  score: number;
+  slidesUsed: number;
+  parSlides: number;
+  lockedTiles: number;
+  intersections: number;
+  createdAt: string;
+}
+
+// In-memory fallback used only when DATABASE_URL is not configured (e.g. local dev / offline E2E)
+const memoryLeaderboard: LeaderboardEntry[] = [];
+let memoryNextId = 1;
+
+function sortEntries(entries: LeaderboardEntry[]): LeaderboardEntry[] {
+  return [...entries].sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.slidesUsed !== b.slidesUsed) return a.slidesUsed - b.slidesUsed;
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
+function sanitizePlayerName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/\s+/g, " ").trim().slice(0, 24);
+}
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const scope = searchParams.get("scope") ?? "all";
+  const seed = searchParams.get("seed")?.trim() ?? "";
+
+  try {
+    const ready = await ensurePressSchema();
+    const sql = getSql();
+
+    if (ready && sql) {
+      let rows: Record<string, unknown>[];
+      if (scope === "daily" && seed) {
+        rows = (await sql`
+          SELECT
+            id,
+            player_name,
+            seed,
+            mode,
+            difficulty,
+            medal,
+            score,
+            slides_used,
+            par_slides,
+            locked_tiles,
+            intersections,
+            created_at
+          FROM leaderboard_entries
+          WHERE mode = 'daily' AND seed = ${seed}
+          ORDER BY score DESC, slides_used ASC, created_at ASC
+          LIMIT 50
+        `) as Record<string, unknown>[];
+      } else if (scope === "practice") {
+        rows = (await sql`
+          SELECT
+            id,
+            player_name,
+            seed,
+            mode,
+            difficulty,
+            medal,
+            score,
+            slides_used,
+            par_slides,
+            locked_tiles,
+            intersections,
+            created_at
+          FROM leaderboard_entries
+          WHERE mode = 'practice'
+          ORDER BY score DESC, slides_used ASC, created_at ASC
+          LIMIT 50
+        `) as Record<string, unknown>[];
+      } else {
+        rows = (await sql`
+          SELECT
+            id,
+            player_name,
+            seed,
+            mode,
+            difficulty,
+            medal,
+            score,
+            slides_used,
+            par_slides,
+            locked_tiles,
+            intersections,
+            created_at
+          FROM leaderboard_entries
+          ORDER BY score DESC, slides_used ASC, created_at ASC
+          LIMIT 50
+        `) as Record<string, unknown>[];
+      }
+
+      const entries: LeaderboardEntry[] = rows.map((row) => ({
+        id: Number(row.id),
+        playerName: String(row.player_name),
+        seed: String(row.seed),
+        mode: row.mode === "practice" ? "practice" : "daily",
+        difficulty: String(row.difficulty ?? "journeyman"),
+        medal:
+          row.medal === "gold" || row.medal === "silver" || row.medal === "bronze"
+            ? row.medal
+            : "bronze",
+        score: Number(row.score),
+        slidesUsed: Number(row.slides_used),
+        parSlides: Number(row.par_slides),
+        lockedTiles: Number(row.locked_tiles),
+        intersections: Number(row.intersections),
+        createdAt:
+          row.created_at instanceof Date
+            ? row.created_at.toISOString()
+            : String(row.created_at),
+      }));
+
+      return NextResponse.json({ ok: true, entries, storage: "database" });
+    }
+  } catch (err) {
+    console.error("Failed to query leaderboard:", err);
+  }
+
+  // Fallback to in-memory store
+  let filtered = memoryLeaderboard;
+  if (scope === "daily" && seed) {
+    filtered = filtered.filter((e) => e.mode === "daily" && e.seed === seed);
+  } else if (scope === "practice") {
+    filtered = filtered.filter((e) => e.mode === "practice");
+  }
+  return NextResponse.json({
+    ok: true,
+    entries: sortEntries(filtered).slice(0, 50),
+    storage: "memory",
+  });
+}
+
+export async function POST(request: Request) {
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ ok: false, message: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const playerName = sanitizePlayerName(body.playerName);
+  if (playerName.length < 1) {
+    return NextResponse.json(
+      { ok: false, message: "Please enter a name (1–24 characters)." },
+      { status: 400 },
+    );
+  }
+
+  const seed = typeof body.seed === "string" ? body.seed.trim().slice(0, 64) : "";
+  const mode = body.mode === "practice" ? "practice" : "daily";
+  const difficulty =
+    body.difficulty === "apprentice" || body.difficulty === "master"
+      ? body.difficulty
+      : "journeyman";
+  const medal =
+    body.medal === "gold" || body.medal === "silver" || body.medal === "bronze"
+      ? body.medal
+      : "bronze";
+  const score = Math.max(0, Math.min(50000, Math.round(Number(body.score) || 0)));
+  const slidesUsed = Math.max(0, Math.min(500, Math.round(Number(body.slidesUsed) || 0)));
+  const parSlides = Math.max(1, Math.min(100, Math.round(Number(body.parSlides) || 15)));
+  const lockedTiles = Math.max(0, Math.min(25, Math.round(Number(body.lockedTiles) || 0)));
+  const intersections = Math.max(0, Math.min(25, Math.round(Number(body.intersections) || 0)));
+
+  if (!seed) {
+    return NextResponse.json({ ok: false, message: "Missing puzzle seed." }, { status: 400 });
+  }
+
+  try {
+    const ready = await ensurePressSchema();
+    const sql = getSql();
+
+    if (ready && sql) {
+      const inserted = (await sql`
+        INSERT INTO leaderboard_entries (
+          player_name,
+          seed,
+          mode,
+          difficulty,
+          medal,
+          score,
+          slides_used,
+          par_slides,
+          locked_tiles,
+          intersections
+        )
+        VALUES (
+          ${playerName},
+          ${seed},
+          ${mode},
+          ${difficulty},
+          ${medal},
+          ${score},
+          ${slidesUsed},
+          ${parSlides},
+          ${lockedTiles},
+          ${intersections}
+        )
+        RETURNING id, created_at
+      `) as Record<string, unknown>[];
+
+      const row = inserted[0];
+      const entry: LeaderboardEntry = {
+        id: Number(row?.id ?? 0),
+        playerName,
+        seed,
+        mode,
+        difficulty,
+        medal,
+        score,
+        slidesUsed,
+        parSlides,
+        lockedTiles,
+        intersections,
+        createdAt:
+          row?.created_at instanceof Date
+            ? row.created_at.toISOString()
+            : new Date().toISOString(),
+      };
+      return NextResponse.json({ ok: true, entry, storage: "database" }, { status: 201 });
+    }
+  } catch (err) {
+    console.error("Failed to insert leaderboard entry:", err);
+  }
+
+  const entry: LeaderboardEntry = {
+    id: memoryNextId++,
+    playerName,
+    seed,
+    mode,
+    difficulty,
+    medal,
+    score,
+    slidesUsed,
+    parSlides,
+    lockedTiles,
+    intersections,
+    createdAt: new Date().toISOString(),
+  };
+  memoryLeaderboard.push(entry);
+  return NextResponse.json({ ok: true, entry, storage: "memory" }, { status: 201 });
+}

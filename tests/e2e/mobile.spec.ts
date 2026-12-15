@@ -227,11 +227,12 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     expect(await inlineClues.locator('[data-testid^="inline-clue-"]').count()).toBeGreaterThanOrEqual(5);
 
     await page.getByTestId("inline-clues-tab-across").click();
-    await expect(inlineClues.getByTestId("inline-clue-across-1")).toBeVisible();
+    await expect(inlineClues.locator('[data-testid^="inline-clue-across-"]').first()).toBeVisible();
     await page.getByTestId("inline-clues-tab-all").click();
 
-    // Full Crossword Clues modal still opens from the header button
-    await page.getByTestId("clues-button").click();
+    // Header definitions button is removed; full modal opens from the inline panel expand button
+    await expect(page.getByTestId("clues-button")).toHaveCount(0);
+    await inlineClues.getByRole("button", { name: "Expand definitions sheet" }).click();
     const cluesModal = page.getByTestId("clues-modal");
     await expect(cluesModal).toBeVisible();
     await expect(cluesModal).toContainText("Solution Word Definitions");
@@ -261,5 +262,56 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
 
     await page.getByTestId("replay-close-button").click();
     await expect(page.getByTestId("share-preview")).toBeVisible();
+  });
+
+  test("switches easily between Daily, Practice, and Archive, and supports Stats + no-login Leaderboard", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem("letterpress_lock_tutorial_seen_v1", "1");
+    });
+
+    // 1. Switch between Daily, Practice, and Archive via dedicated 3-way switcher
+    await page.goto("/?seed=test-near-finish");
+    await expect(page.getByTestId("mode-daily")).toBeVisible();
+    await expect(page.getByTestId("mode-practice")).toBeVisible();
+    await expect(page.getByTestId("mode-archive")).toBeVisible();
+
+    await page.getByTestId("mode-archive").click();
+    const archiveModal = page.getByTestId("archive-modal");
+    await expect(archiveModal).toBeVisible();
+
+    // Pick a past date in the current month (day 1 is always <= today)
+    const firstDayBtn = archiveModal.locator('[data-testid^="archive-day-"]').first();
+    const chosenSeed = (await firstDayBtn.getAttribute("data-testid"))?.replace(
+      "archive-day-",
+      "",
+    );
+    await firstDayBtn.click();
+    await expect(archiveModal).not.toBeVisible();
+    if (chosenSeed) {
+      await expect(page.getByTestId("mode-archive")).toContainText(chosenSeed.slice(5));
+    }
+
+    // 2. Finish a board and post to public Leaderboard with just a name (no login required)
+    await page.goto("/?seed=test-near-finish");
+    await page.getByTestId("tile-4-0").click();
+    await page.getByTestId("stamp-word-button").click();
+    await expect(page.getByTestId("proof-leaderboard-name")).toBeVisible();
+    await page.getByTestId("proof-leaderboard-name").fill("Gutenberg");
+    await page.getByTestId("proof-leaderboard-submit").click();
+    await expect(page.getByTestId("leaderboard-submitted-msg")).toContainText(
+      "Posted as Gutenberg!",
+    );
+
+    // 3. Visit /leaderboard (no login required) and verify entry appears
+    await page.goto("/leaderboard");
+    await expect(page.getByTestId("leaderboard-list")).toContainText("Gutenberg");
+
+    // 4. Visit /stats (no login required) and verify recorded run stats appear
+    await page.goto("/stats");
+    await expect(page.getByTestId("stats-kpi-grid")).toBeVisible();
+    const runsCount = Number(await page.getByTestId("stats-total-runs").innerText());
+    expect(runsCount).toBeGreaterThanOrEqual(1);
   });
 });
