@@ -1,0 +1,151 @@
+import { expect, test, type Locator } from "@playwright/test";
+
+test.use({
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+});
+
+async function getRowLetters(page: import("@playwright/test").Page, r: number): Promise<string> {
+  const letters: string[] = [];
+  for (let c = 0; c < 5; c++) {
+    const text = await page.getByTestId(`tile-${r}-${c}`).innerText();
+    letters.push(text.trim());
+  }
+  return letters.join("");
+}
+
+async function getColLetters(page: import("@playwright/test").Page, c: number): Promise<string> {
+  const letters: string[] = [];
+  for (let r = 0; r < 5; r++) {
+    const text = await page.getByTestId(`tile-${r}-${c}`).innerText();
+    letters.push(text.trim());
+  }
+  return letters.join("");
+}
+
+async function dragFromTile(
+  page: import("@playwright/test").Page,
+  tile: Locator,
+  waypoints: readonly { dx: number; dy: number }[],
+) {
+  const box = await tile.boundingBox();
+  if (!box) throw new Error("Tile boundingBox not found");
+  const startX = box.x + box.width / 2;
+  const startY = box.y + box.height / 2;
+
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  for (const pt of waypoints) {
+    await page.mouse.move(startX + pt.dx, startY + pt.dy, { steps: 6 });
+  }
+  await page.mouse.up();
+}
+
+test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
+  test("fits cleanly in 390x844 viewport with zero page scrolling and axis-locks under diagonal thumb drift", async ({
+    page,
+  }) => {
+    await page.goto("/?seed=test-fixed-board");
+
+    // Verify no page scroll overflow
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    );
+    expect(overflow).toBeLessThanOrEqual(2);
+
+    const slidesBefore = Number(await page.getByTestId("slides-remaining").innerText());
+    expect(slidesBefore).toBe(15);
+
+    const row0Before = await getRowLetters(page, 0);
+    const col0TailBefore = (await getColLetters(page, 0)).slice(1);
+    expect(row0Before).toBe("NECRA");
+
+    // Drag Row 0 right by ~1 tile (+68px) with intentional diagonal thumb drift (+24px vertically)
+    // Axis must lock to horizontal once >8px threshold is crossed; Col 0 rows 1..4 must not shift!
+    await dragFromTile(page, page.getByTestId("tile-0-1"), [
+      { dx: 18, dy: 4 },
+      { dx: 68, dy: 24 },
+    ]);
+
+    const slidesAfter = Number(await page.getByTestId("slides-remaining").innerText());
+    expect(slidesAfter).toBe(14);
+
+    const row0After = await getRowLetters(page, 0);
+    expect(row0After).toBe("ANECR");
+
+    const col0TailAfter = (await getColLetters(page, 0)).slice(1);
+    expect(col0TailAfter).toBe(col0TailBefore);
+  });
+
+  test("drag-back cancellation returns tile to origin and refunds the slide", async ({ page }) => {
+    await page.goto("/?seed=test-fixed-board");
+
+    const slidesBefore = Number(await page.getByTestId("slides-remaining").innerText());
+    const row1Before = await getRowLetters(page, 1);
+
+    // Drag right 1 tile, then drag back to origin before releasing
+    await dragFromTile(page, page.getByTestId("tile-1-2"), [
+      { dx: 70, dy: 0 },
+      { dx: 0, dy: 0 },
+    ]);
+
+    const slidesAfter = Number(await page.getByTestId("slides-remaining").innerText());
+    const row1After = await getRowLetters(page, 1);
+
+    expect(slidesAfter).toBe(slidesBefore);
+    expect(row1After).toBe(row1Before);
+  });
+
+  test("shows valid-word glint without auto-locking, then stamps manually on tap", async ({
+    page,
+  }) => {
+    await page.goto("/?seed=test-word-ready");
+
+    // Row 0 is CRANE: must show valid-word glint and MUST NOT be auto-locked
+    for (let c = 0; c < 5; c++) {
+      const tile = page.getByTestId(`tile-0-${c}`);
+      await expect(tile).toHaveAttribute("data-valid-word-hint", "true");
+      await expect(tile).toHaveAttribute("data-locked", "false");
+    }
+
+    // Tap tile (0,0) to select CRANE, then tap Stamp button
+    await page.getByTestId("tile-0-0").click();
+    await expect(page.getByTestId("stamp-word-button")).toContainText("CRANE");
+    await page.getByTestId("stamp-word-button").click();
+
+    // All 5 tiles of CRANE are now locked!
+    for (let c = 0; c < 5; c++) {
+      await expect(page.getByTestId(`tile-0-${c}`)).toHaveAttribute("data-locked", "true");
+    }
+  });
+
+  test("supports final_stamp grace period and renders a valid 5x5 emoji grid in Proof Sheet", async ({
+    page,
+  }) => {
+    await page.goto("/?seed=test-near-finish");
+
+    // Row 4 is CRANE (unlocked), 20 tiles locked, 1 slide left.
+    // Stamp CRANE immediately -> triggers Full Press Proof Sheet!
+    await page.getByTestId("tile-4-0").click();
+    await page.getByTestId("stamp-word-button").click();
+
+    const preview = page.getByTestId("share-preview");
+    await expect(preview).toBeVisible();
+
+    const gridText = (await preview.innerText()).trim();
+    const lines = gridText.split("\n");
+    expect(lines).toHaveLength(5);
+    for (const line of lines) {
+      const chars = Array.from(line.trim());
+      expect(chars).toHaveLength(5);
+      for (const ch of chars) {
+        expect(["⬛", "🟨", "⬜"]).toContain(ch);
+      }
+    }
+
+    // 1-tap Play Again resets immediately into active gameplay
+    await page.getByTestId("play-again-button").click();
+    await expect(preview).not.toBeVisible();
+    await expect(page.getByTestId("slides-remaining")).toHaveText("15");
+  });
+});

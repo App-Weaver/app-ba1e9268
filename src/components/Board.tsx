@@ -1,0 +1,152 @@
+"use client";
+
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
+import { positiveMod } from "@/engine/skipWrap";
+import { BOARD_SIZE, type Coord, type Grid, type ValidWord } from "@/engine/types";
+import type { ActiveDragState } from "@/hooks/useBoardGesture";
+import { ParticleBurst, type BurstEvent } from "./ParticleBurst";
+import { Tile } from "./Tile";
+
+interface BoardProps {
+  boardRef: RefObject<HTMLDivElement | null>;
+  grid: Grid;
+  validWords: readonly ValidWord[];
+  selectedCoords: readonly Coord[];
+  recentlyStampedKeys: ReadonlySet<string>;
+  dragState: ActiveDragState | null;
+  shakeLevel: "none" | "sm" | "lg";
+  bursts: readonly BurstEvent[];
+  onTilePointerDown: (r: number, c: number, e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onTilePointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onTilePointerUp: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onTilePointerCancel: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+}
+
+/**
+ * Computes visual wrap-around pixel translation for an unlocked tile in the actively dragged lane
+ * so the player sees Skip-Wrap looping smoothly around board edges and underneath locked tiles.
+ */
+function computeWrapOffset(
+  grid: Grid,
+  drag: ActiveDragState | null,
+  r: number,
+  c: number,
+): { tx: number; ty: number; inLane: boolean } {
+  if (!drag) return { tx: 0, ty: 0, inLane: false };
+  const inLane =
+    (drag.axis === "row" && r === drag.laneIndex) ||
+    (drag.axis === "col" && c === drag.laneIndex);
+  if (!inLane) return { tx: 0, ty: 0, inLane: false };
+
+  const tile = grid[r][c];
+  if (tile.locked) return { tx: 0, ty: 0, inLane: true };
+
+  // Collect unlocked slot positions in this lane
+  const unlockedSlots: number[] = [];
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    const t = drag.axis === "row" ? grid[drag.laneIndex][i] : grid[i][drag.laneIndex];
+    if (!t.locked) unlockedSlots.push(i);
+  }
+  const len = unlockedSlots.length;
+  if (len < 2) return { tx: 0, ty: 0, inLane: false };
+
+  const currentSlot = drag.axis === "row" ? c : r;
+  const unlockedIdx = unlockedSlots.indexOf(currentSlot);
+  if (unlockedIdx === -1) return { tx: 0, ty: 0, inLane: false };
+
+  // Fractional step progress along unlocked slots
+  const stepFloat = drag.offsetPx / drag.cellPitchPx;
+  const wholeSteps = Math.floor(stepFloat);
+  const frac = stepFloat - wholeSteps;
+
+  const fromSlot = unlockedSlots[positiveMod(unlockedIdx + wholeSteps, len)];
+  const toSlot = unlockedSlots[positiveMod(unlockedIdx + wholeSteps + 1, len)];
+
+  // Interpolate between fromSlot and toSlot; clamp wrap jump smoothly
+  let targetSlotPos: number;
+  if (Math.abs(toSlot - fromSlot) <= BOARD_SIZE - 1) {
+    targetSlotPos = fromSlot + (toSlot - fromSlot) * frac;
+  } else {
+    targetSlotPos = fromSlot;
+  }
+
+  const deltaPx = (targetSlotPos - currentSlot) * drag.cellPitchPx;
+  return drag.axis === "row"
+    ? { tx: deltaPx, ty: 0, inLane: true }
+    : { tx: 0, ty: deltaPx, inLane: true };
+}
+
+export function Board({
+  boardRef,
+  grid,
+  validWords,
+  selectedCoords,
+  recentlyStampedKeys,
+  dragState,
+  shakeLevel,
+  bursts,
+  onTilePointerDown,
+  onTilePointerMove,
+  onTilePointerUp,
+  onTilePointerCancel,
+}: BoardProps) {
+  const hintKeys = new Set<string>();
+  for (const vw of validWords) {
+    for (const pt of vw.coords) {
+      hintKeys.add(`${pt.r},${pt.c}`);
+    }
+  }
+
+  const selectedKeys = new Set(selectedCoords.map((pt) => `${pt.r},${pt.c}`));
+
+  const shakeClass =
+    shakeLevel === "lg"
+      ? "animate-shake-lg"
+      : shakeLevel === "sm"
+        ? "animate-shake-sm"
+        : "";
+
+  return (
+    <div
+      ref={boardRef}
+      data-testid="letterpress-board"
+      className={`relative mx-auto aspect-square w-full max-w-[354px] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-2.5 shadow-[0_12px_28px_rgba(35,30,26,0.28),inset_0_2px_10px_rgba(0,0,0,0.65)] ${shakeClass}`}
+    >
+      {/* Decorative cast-iron corner rivets */}
+      <span aria-hidden="true" className="absolute top-1.5 left-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />
+      <span aria-hidden="true" className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />
+      <span aria-hidden="true" className="absolute bottom-1.5 left-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />
+      <span aria-hidden="true" className="absolute right-1.5 bottom-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />
+
+      {/* 5x5 recessed metal frame */}
+      <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-1.5 overflow-hidden rounded-xl bg-[#181411] p-1.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
+        {grid.map((row, r) =>
+          row.map((tile, c) => {
+            const key = `${r},${c}`;
+            const { tx, ty, inLane } = computeWrapOffset(grid, dragState, r, c);
+            return (
+              <Tile
+                key={tile.id}
+                tile={tile}
+                r={r}
+                c={c}
+                isValidHint={hintKeys.has(key)}
+                isSelected={selectedKeys.has(key)}
+                justStamped={recentlyStampedKeys.has(key)}
+                dragTranslateX={tx}
+                dragTranslateY={ty}
+                isDraggingLane={inLane}
+                onPointerDown={onTilePointerDown}
+                onPointerMove={onTilePointerMove}
+                onPointerUp={onTilePointerUp}
+                onPointerCancel={onTilePointerCancel}
+              />
+            );
+          }),
+        )}
+      </div>
+
+      <ParticleBurst bursts={bursts} />
+    </div>
+  );
+}

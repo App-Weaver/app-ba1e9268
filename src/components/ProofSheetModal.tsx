@@ -1,0 +1,210 @@
+"use client";
+
+import { useState } from "react";
+import { Award, Check, Copy, RefreshCw, Sparkles, X } from "lucide-react";
+import { countLockedTiles, generateShareGrid, generateShareText } from "@/engine/engine";
+import type { GameState } from "@/engine/types";
+import { getClosestMilestone, getCurrentTier, type PressMetaStats } from "@/lib/mastery";
+
+interface ProofSheetModalProps {
+  state: GameState;
+  metaStats: PressMetaStats;
+  onClose: () => void;
+  onPlayAgain: () => void;
+}
+
+export function ProofSheetModal({
+  state,
+  metaStats,
+  onClose,
+  onPlayAgain,
+}: ProofSheetModalProps) {
+  const [copied, setCopied] = useState(false);
+  const [critique, setCritique] = useState<string | null>(null);
+  const [critiqueLoading, setCritiqueLoading] = useState(false);
+
+  const lockedCount = countLockedTiles(state.grid);
+  const isFullPress = state.status === "full_press";
+  const shareGrid = generateShareGrid(state.grid);
+  const shareText = generateShareText(state);
+  const tier = getCurrentTier(metaStats);
+  const milestone = getClosestMilestone(metaStats);
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  async function handleCritique() {
+    setCritiqueLoading(true);
+    try {
+      const res = await fetch("/api/ai/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "critique",
+          seed: state.seed,
+          lockedTiles: lockedCount,
+          slidesRemaining: state.slidesRemaining,
+          score: state.score,
+          intersections: state.totalIntersections,
+          stampedWords: state.stampedWords.map((w) => w.word),
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { ok: true; output: string }
+        | { ok: false; message: string }
+        | null;
+      if (data?.ok) {
+        setCritique(data.output);
+      } else {
+        setCritique(data?.message ?? "AI critique is currently unavailable.");
+      }
+    } catch {
+      setCritique("Could not reach the AI printshop reviewer.");
+    } finally {
+      setCritiqueLoading(false);
+    }
+  }
+
+  const remainingUnlocked = 25 - lockedCount;
+  const diagnosticNote = isFullPress
+    ? `Full Press achieved with ${state.slidesRemaining} ${state.slidesRemaining === 1 ? "slide" : "slides"} to spare.`
+    : state.slidesRemaining === 0
+      ? `Slide budget exhausted with ${remainingUnlocked} unlocked ${remainingUnlocked === 1 ? "tile" : "tiles"}. Try holding off early locks in outer lanes to keep Skip-Wrap mobility open.`
+      : `Proof sheet printed early with ${remainingUnlocked} unlocked ${remainingUnlocked === 1 ? "tile" : "tiles"}.`;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Proof Sheet Summary"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1a1511]/70 p-4 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        className="animate-sheet-in relative w-full max-w-sm rounded-2xl border-2 border-[#cbbca8] bg-[#faf5ec] p-5 text-[#231e1a] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close Proof Sheet"
+          className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-lg text-[#6e6053] transition hover:bg-[#ece2d2]"
+        >
+          <X className="h-4 w-4" />
+        </button>
+
+        <p className="text-[11px] font-bold tracking-[0.18em] text-[#9e3b24] uppercase">
+          {isFullPress ? "Full Press Edition" : "Proof Sheet"}
+        </p>
+        <h2 className="mt-0.5 font-serif text-2xl font-bold tracking-tight">
+          {lockedCount}/25 Tiles Locked
+        </h2>
+        <p className="mt-1 text-xs leading-relaxed text-[#5e5145]">{diagnosticNote}</p>
+
+        {/* Core run stats */}
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-xl border border-[#dfd3c2] bg-white/75 p-2">
+            <div className="font-mono text-lg font-bold text-[#231e1a]">{state.score}</div>
+            <div className="text-[10px] font-semibold tracking-wide text-[#766658] uppercase">
+              Score
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#dfd3c2] bg-white/75 p-2">
+            <div className="font-mono text-lg font-bold text-[#231e1a]">
+              {state.slidesRemaining}/{state.parSlides}
+            </div>
+            <div className="text-[10px] font-semibold tracking-wide text-[#766658] uppercase">
+              Slides Left
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#dfd3c2] bg-white/75 p-2">
+            <div className="font-mono text-lg font-bold text-[#b87b22]">
+              {state.totalIntersections}
+            </div>
+            <div className="text-[10px] font-semibold tracking-wide text-[#766658] uppercase">
+              Brass Cross
+            </div>
+          </div>
+        </div>
+
+        {isFullPress && (
+          <div className="mt-2 flex items-center justify-between rounded-lg bg-[#d49a3a]/15 px-3 py-1.5 text-[11px] font-semibold text-[#7d5111]">
+            <span>Full Press +{state.fullPressBonus}</span>
+            <span>Unused Slides +{state.unusedSlidesBonus}</span>
+          </div>
+        )}
+
+        {/* Spoiler-free 5x5 emoji proof grid */}
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#dfd3c2] bg-[#f3eadc] p-3">
+          <pre
+            data-testid="share-preview"
+            className="font-mono text-base leading-[1.2] tracking-wider select-all"
+          >
+            {shareGrid}
+          </pre>
+          <div className="flex flex-1 flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleCopy()}
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#231e1a] px-3 text-xs font-bold text-[#f4ede2] transition hover:bg-[#372f29] active:scale-[0.98]"
+            >
+              {copied ? <Check className="h-4 w-4 text-[#d49a3a]" /> : <Copy className="h-4 w-4" />}
+              <span>{copied ? "Copied!" : "Copy Proof"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCritique()}
+              disabled={critiqueLoading}
+              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-[0.98] disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#9e3b24]" />
+              <span>{critiqueLoading ? "Reviewing…" : "AI Review"}</span>
+            </button>
+          </div>
+        </div>
+
+        {critique && (
+          <p className="mt-2.5 rounded-xl border border-[#dfd3c2] bg-white/80 p-2.5 text-xs leading-relaxed text-[#3d352e]">
+            {critique}
+          </p>
+        )}
+
+        {/* Meta-loop Unfinished Momentum milestone */}
+        <div className="mt-3 rounded-xl border border-[#dfd3c2] bg-[#f3eadc] p-3">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-[#4a3e33]">
+            <span className="inline-flex items-center gap-1">
+              <Award className="h-3.5 w-3.5 text-[#9e3b24]" />
+              {tier.title}
+            </span>
+            <span>{milestone.percent}%</span>
+          </div>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#dcd0be]">
+            <div
+              className="h-full rounded-full bg-[#9e3b24] transition-all duration-500"
+              style={{ width: `${Math.max(5, milestone.percent)}%` }}
+            />
+          </div>
+          <p className="mt-1 text-[11px] text-[#6d5f52]">{milestone.remainingText}</p>
+        </div>
+
+        {/* Frictionless 1-tap Play Again (<300ms) */}
+        <button
+          type="button"
+          data-testid="play-again-button"
+          onClick={onPlayAgain}
+          className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
+        >
+          <RefreshCw className="h-4 w-4" />
+          <span>Play Again (New Practice Board)</span>
+        </button>
+      </div>
+    </div>
+  );
+}

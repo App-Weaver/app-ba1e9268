@@ -1,0 +1,111 @@
+"use client";
+
+import type { PointerEvent as ReactPointerEvent } from "react";
+import type { Tile as TileModel } from "@/engine/types";
+
+interface TileProps {
+  tile: TileModel;
+  r: number;
+  c: number;
+  isValidHint: boolean;
+  isSelected: boolean;
+  justStamped: boolean;
+  dragTranslateX: number;
+  dragTranslateY: number;
+  isDraggingLane: boolean;
+  onPointerDown: (r: number, c: number, e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onPointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onPointerUp: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onPointerCancel: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+}
+
+export function Tile({
+  tile,
+  r,
+  c,
+  isValidHint,
+  isSelected,
+  justStamped,
+  dragTranslateX,
+  dragTranslateY,
+  isDraggingLane,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onPointerCancel,
+}: TileProps) {
+  const isBrass = tile.locked && tile.intersections > 0;
+  const isSlidingTile = isDraggingLane && !tile.locked;
+
+  // Unlocked tiles glide UNDERNEATH pinned locked tiles during Skip-Wrap drag
+  const zIndexClass = tile.locked
+    ? "z-20"
+    : isSlidingTile
+      ? "z-10"
+      : isSelected
+        ? "z-15"
+        : "z-10";
+
+  const transformStyle = isSlidingTile
+    ? {
+        transform: `translate3d(${dragTranslateX}px, ${dragTranslateY}px, 0)`,
+        transition: "none",
+      }
+    : {
+        transform: isSelected && !tile.locked ? "translate3d(0, -2px, 0) scale(1.03)" : "translate3d(0, 0, 0)",
+        transition: "transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      };
+
+  const surfaceClass = tile.locked
+    ? isBrass
+      ? "bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] border-2 border-[#d49a3a] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(212,154,58,0.35)]"
+      : "bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] border border-[#4a4139] shadow-[inset_0_2px_6px_rgba(0,0,0,0.7)]"
+    : isSelected
+      ? "bg-gradient-to-b from-[#fffaf2] to-[#f0e0ca] text-[#9e3b24] border-2 border-[#9e3b24] shadow-[0_4px_0_#7d2c19,0_0_0_2px_rgba(158,59,36,0.28)]"
+      : isValidHint
+        ? "bg-gradient-to-b from-[#faf6ef] to-[#e6ddd0] text-[#1f1a17] border border-[#d49a3a] tile-glint"
+        : "bg-gradient-to-b from-[#f3efe8] to-[#dcd5c9] text-[#211c18] border border-[#c7bfb2] shadow-[0_4px_0_#9b9387,inset_0_1px_0_rgba(255,255,255,0.8)]";
+
+  return (
+    <button
+      type="button"
+      data-testid={`tile-${r}-${c}`}
+      data-locked={tile.locked ? "true" : "false"}
+      data-valid-word-hint={isValidHint ? "true" : "false"}
+      data-selected={isSelected ? "true" : "false"}
+      aria-label={`Row ${r + 1} column ${c + 1}, letter ${tile.letter}${tile.locked ? ", locked" : ""}${isValidHint ? ", part of valid word" : ""}`}
+      onPointerDown={(e) => onPointerDown(r, c, e)}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      style={transformStyle}
+      className={`relative flex aspect-square w-full select-none items-center justify-center rounded-lg font-serif text-[clamp(1.35rem,6vw,1.85rem)] font-bold tracking-tight touch-none focus-visible:ring-2 focus-visible:ring-[#d49a3a] focus-visible:outline-none ${zIndexClass} ${surfaceClass} ${justStamped ? "animate-ink-stamp" : ""}`}
+    >
+      <span className="leading-none">{tile.letter}</span>
+
+      {/* Subtle glint dot on valid-word unlocked tiles */}
+      {isValidHint && !tile.locked && !isSelected && (
+        <span
+          aria-hidden="true"
+          className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#d49a3a]"
+        />
+      )}
+
+      {/* Brass stud indicator on perpendicular intersections */}
+      {isBrass && (
+        <span
+          aria-hidden="true"
+          className="absolute right-1 bottom-1 h-2 w-2 rounded-full bg-[#e3ab44] shadow-[0_0_4px_rgba(227,171,68,0.85)]"
+        />
+      )}
+
+      {/* Flush lock notch on standard locked tiles */}
+      {tile.locked && !isBrass && (
+        <span
+          aria-hidden="true"
+          className="absolute right-1 bottom-1 h-1.5 w-1.5 rounded-full bg-[#6d6258]"
+        />
+      )}
+    </button>
+  );
+}

@@ -1,0 +1,421 @@
+import { describe, expect, it } from "vitest";
+import {
+  applySlide,
+  countLockedTiles,
+  createGameState,
+  finishProofSheet,
+  generateShareGrid,
+  stampWord,
+  undoMove,
+} from "@/engine/engine";
+import { generateBoard } from "@/engine/generator";
+import { skipWrapGrid } from "@/engine/skipWrap";
+import {
+  DEFAULT_PAR_SLIDES,
+  FULL_PRESS_BONUS,
+  UNUSED_SLIDE_BONUS,
+  type Axis,
+  type GeneratedBoard,
+  type Tile,
+} from "@/engine/types";
+import { findValidWords, validateSelection } from "@/engine/validator";
+
+function makeGrid(
+  rows: readonly string[],
+  lockedMask?: readonly (readonly boolean[])[],
+  lockedAxesMask?: readonly (readonly (readonly Axis[])[])[],
+): Tile[][] {
+  return rows.map((row, r) =>
+    row.split("").map((letter, c) => {
+      const locked = lockedMask ? Boolean(lockedMask[r][c]) : false;
+      const lockedAxes = lockedAxesMask ? lockedAxesMask[r][c] : locked ? (["row"] as const) : [];
+      return {
+        id: `t-${r}-${c}`,
+        letter,
+        locked,
+        intersections: 0,
+        lockedAxes,
+      };
+    }),
+  );
+}
+
+function makeCustomBoard(
+  rows: readonly string[],
+  parSlides = DEFAULT_PAR_SLIDES,
+  lockedMask?: readonly (readonly boolean[])[],
+): GeneratedBoard {
+  return {
+    seed: "unit-custom",
+    grid: makeGrid(rows, lockedMask),
+    solutionGrid: rows.map((r) => r.split("")),
+    parSlides,
+    scrambleMoves: [],
+    inverseMoves: [],
+  };
+}
+
+describe("Skip-Wrap Sliding Engine", () => {
+  it("wraps right, left, up, and down around pinned locked tiles without negative modulo bugs", () => {
+    const grid = makeGrid(
+      ["ABCDE", "FGHIJ", "KLMNO", "PQRST", "UVWXY"],
+      [
+        [false, true, false, true, false], // unlocked slots in row 0: 0(A), 2(C), 4(E)
+        [false, false, false, false, false],
+        [true, false, false, false, false], // col 0 locked at r=2 (K)
+        [false, false, false, false, false],
+        [false, false, false, false, false],
+      ],
+    );
+
+    // Slide row 0 right by +1: A->slot2, C->slot4, E->slot0; B(slot1) and D(slot3) stay pinned
+    const right = skipWrapGrid(grid, "row", 0, 1);
+    expect(right.moved).toBe(true);
+    expect(right.grid[0].map((t) => t.letter).join("")).toBe("EBADC");
+    expect(right.grid[0][1].letter).toBe("B");
+    expect(right.grid[0][3].letter).toBe("D");
+
+    // Slide row 0 left by -1 (negative delta): restores ABCDE
+    const left = skipWrapGrid(right.grid, "row", 0, -1);
+    expect(left.moved).toBe(true);
+    expect(left.grid[0].map((t) => t.letter).join("")).toBe("ABCDE");
+
+    // Large negative delta (-7 on 3 unlocked tiles => -1 mod 3 => +2): A->slot4, C->slot0, E->slot2
+    const bigNeg = skipWrapGrid(grid, "row", 0, -7);
+    expect(bigNeg.moved).toBe(true);
+    expect(bigNeg.grid[0].map((t) => t.letter).join("")).toBe("CBEDA");
+
+    // Slide col 0 down by +1: unlocked in col 0 are r=0(A), r=1(F), r=3(P), r=4(U); r=2(K) stays pinned
+    const down = skipWrapGrid(grid, "col", 0, 1);
+    expect(down.moved).toBe(true);
+    expect(down.grid.map((r) => r[0].letter).join("")).toBe("UAKFP");
+    expect(down.grid[2][0].letter).toBe("K");
+
+    // Slide col 0 up by -1: restores AFKPU
+    const up = skipWrapGrid(down.grid, "col", 0, -1);
+    expect(up.moved).toBe(true);
+    expect(up.grid.map((r) => r[0].letter).join("")).toBe("AFKPU");
+
+    // Input grid must never be mutated
+    expect(grid[0].map((t) => t.letter).join("")).toBe("ABCDE");
+  });
+
+  it("charges 1 slide for multi-space drags and 0 slides for full cycles, <2 unlocked, or all-locked lanes", () => {
+    const board = makeCustomBoard(
+      ["ABCDE", "FGHIJ", "KLMNO", "PQRST", "UVWXY"],
+      10,
+      [
+        [false, false, false, false, false], // 5 unlocked
+        [true, true, true, true, false], // 1 unlocked (<2)
+        [true, true, true, true, true], // 0 unlocked (all locked)
+        [false, false, false, false, false],
+        [false, false, false, false, false],
+      ],
+    );
+    const state0 = createGameState(board);
+
+    // Multi-space drag (+3) costs exactly 1 slide
+    const multi = applySlide(state0, "row", 0, 3);
+    expect(multi.moved).toBe(true);
+    expect(multi.state.slidesRemaining).toBe(9);
+    expect(multi.state.history).toHaveLength(1);
+
+    // Full-cycle wrap (+5 on 5 unlocked tiles) costs 0 slides and does not mutate history
+    const fullCycle = applySlide(multi.state, "row", 0, 5);
+    expect(fullCycle.moved).toBe(false);
+    expect(fullCycle.state.slidesRemaining).toBe(9);
+    expect(fullCycle.state.history).toHaveLength(1);
+
+    // Lane with < 2 unlocked tiles costs 0 slides
+    const oneUnlocked = applySlide(multi.state, "row", 1, 1);
+    expect(oneUnlocked.moved).toBe(false);
+    expect(oneUnlocked.state.slidesRemaining).toBe(9);
+
+    // All-locked lane costs 0 slides
+    const allLocked = applySlide(multi.state, "row", 2, 1);
+    expect(allLocked.moved).toBe(false);
+    expect(allLocked.state.slidesRemaining).toBe(9);
+  });
+});
+
+describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions", () => {
+  it("never auto-locks valid words after a slide and rejects invalid selections", () => {
+    // Slide row 0 right by 1 to form CRANE from RANEC
+    const board = makeCustomBoard(["RANEC", "XXXXX", "YYYYY", "ZZZZZ", "QQQQQ"]);
+    const state0 = createGameState(board);
+    const slid = applySlide(state0, "row", 0, 1).state;
+
+    expect(slid.grid[0].map((t) => t.letter).join("")).toBe("CRANE");
+    expect(slid.validWords.some((w) => w.word === "CRANE")).toBe(true);
+    // No auto-locking!
+    expect(countLockedTiles(slid.grid)).toBe(0);
+
+    // Reject <3 letters
+    expect(validateSelection(slid.grid, [{ r: 0, c: 0 }, { r: 0, c: 1 }]).valid).toBe(false);
+
+    // Reject diagonal
+    expect(
+      validateSelection(slid.grid, [
+        { r: 0, c: 0 },
+        { r: 1, c: 1 },
+        { r: 2, c: 2 },
+      ]).valid,
+    ).toBe(false);
+
+    // Reject reverse order (right-to-left)
+    expect(
+      validateSelection(slid.grid, [
+        { r: 0, c: 4 },
+        { r: 0, c: 3 },
+        { r: 0, c: 2 },
+        { r: 0, c: 1 },
+        { r: 0, c: 0 },
+      ]).valid,
+    ).toBe(false);
+
+    // Reject non-dictionary string
+    expect(
+      validateSelection(slid.grid, [
+        { r: 1, c: 0 },
+        { r: 1, c: 1 },
+        { r: 1, c: 2 },
+      ]).valid,
+    ).toBe(false);
+
+    // Manually stamp CRANE -> succeeds
+    const stamped = stampWord(slid, [
+      { r: 0, c: 0 },
+      { r: 0, c: 1 },
+      { r: 0, c: 2 },
+      { r: 0, c: 3 },
+      { r: 0, c: 4 },
+    ]);
+    expect(stamped.stamped).toBe(true);
+    expect(countLockedTiles(stamped.state.grid)).toBe(5);
+
+    // Reject already 100% locked word
+    const duplicate = stampWord(stamped.state, [
+      { r: 0, c: 0 },
+      { r: 0, c: 1 },
+      { r: 0, c: 2 },
+      { r: 0, c: 3 },
+      { r: 0, c: 4 },
+    ]);
+    expect(duplicate.stamped).toBe(false);
+  });
+
+  it("applies 2x/3x multipliers on perpendicular cross-locks and 1x on same-axis extensions (CART -> CARTS)", () => {
+    // Row 0: CARTS
+    // Row 2: TRACE
+    // Col 0: C A T S Z -> CATS (r=0..3, c=0) crosses Row 0 and Row 2 perpendicularly!
+    const board = makeCustomBoard([
+      "CARTS",
+      "AXXXX",
+      "TRACE",
+      "SYYYY",
+      "ZZZZZ",
+    ]);
+    let state = createGameState(board);
+
+    // 1. Stamp horizontal CART (r=0, c=0..3) -> 1x base (60 pts)
+    const cartRes = stampWord(state, [
+      { r: 0, c: 0 },
+      { r: 0, c: 1 },
+      { r: 0, c: 2 },
+      { r: 0, c: 3 },
+    ]);
+    expect(cartRes.stamped).toBe(true);
+    expect(cartRes.record?.multiplier).toBe(1);
+    expect(cartRes.record?.points).toBe(60);
+    state = cartRes.state;
+
+    // 2. Extend along SAME AXIS: CART + S -> CARTS (r=0, c=0..4)
+    // Must be valid, lock S, and keep multiplier at 1x (NOT inflated!)
+    const cartsRes = stampWord(state, [
+      { r: 0, c: 0 },
+      { r: 0, c: 1 },
+      { r: 0, c: 2 },
+      { r: 0, c: 3 },
+      { r: 0, c: 4 },
+    ]);
+    expect(cartsRes.stamped).toBe(true);
+    expect(cartsRes.record?.multiplier).toBe(1);
+    expect(cartsRes.record?.points).toBe(100);
+    expect(cartsRes.state.grid[0][4].locked).toBe(true);
+    expect(cartsRes.state.grid[0][0].intersections).toBe(0);
+    state = cartsRes.state;
+
+    // 3. Stamp horizontal TAPES (r=2, c=0..4) -> 1x
+    const tapesRes = stampWord(state, [
+      { r: 2, c: 0 },
+      { r: 2, c: 1 },
+      { r: 2, c: 2 },
+      { r: 2, c: 3 },
+      { r: 2, c: 4 },
+    ]);
+    expect(tapesRes.stamped).toBe(true);
+    state = tapesRes.state;
+
+    // 4. Stamp vertical CATS (r=0..3, c=0) crossing BOTH Row 0 (C) and Row 2 (T) perpendicularly -> 3x!
+    const catsRes = stampWord(state, [
+      { r: 0, c: 0 },
+      { r: 1, c: 0 },
+      { r: 2, c: 0 },
+      { r: 3, c: 0 },
+    ]);
+    expect(catsRes.stamped).toBe(true);
+    expect(catsRes.record?.multiplier).toBe(3);
+    expect(catsRes.record?.points).toBe(60 * 3);
+    expect(catsRes.state.grid[0][0].intersections).toBe(1);
+    expect(catsRes.state.grid[2][0].intersections).toBe(1);
+
+    // Also verify 1 perpendicular cross gives 2x:
+    // Undo CATS, undo TAPES, then stamp vertical CATS crossing only Row 0 -> 2x!
+    const undone = undoMove(undoMove(catsRes.state));
+    const singleCross = stampWord(undone, [
+      { r: 0, c: 0 },
+      { r: 1, c: 0 },
+      { r: 2, c: 0 },
+      { r: 3, c: 0 },
+    ]);
+    expect(singleCross.stamped).toBe(true);
+    expect(singleCross.record?.multiplier).toBe(2);
+    expect(singleCross.record?.points).toBe(60 * 2);
+  });
+});
+
+describe("Lifecycle: Undo, Final Stamp Grace Period, Full Press & Share Grid", () => {
+  it("restores full state on undo across slides and stamps", () => {
+    const board = makeCustomBoard(["RANEC", "SLATE", "XXXXX", "YYYYY", "ZZZZZ"], 5);
+    const s0 = createGameState(board);
+    const s1 = applySlide(s0, "row", 0, 1).state;
+    const s2 = stampWord(s1, [
+      { r: 0, c: 0 },
+      { r: 0, c: 1 },
+      { r: 0, c: 2 },
+      { r: 0, c: 3 },
+      { r: 0, c: 4 },
+    ]).state;
+
+    expect(s2.score).toBe(100);
+    expect(s2.slidesRemaining).toBe(4);
+    expect(countLockedTiles(s2.grid)).toBe(5);
+
+    const backToS1 = undoMove(s2);
+    expect(backToS1.score).toBe(0);
+    expect(backToS1.slidesRemaining).toBe(4);
+    expect(countLockedTiles(backToS1.grid)).toBe(0);
+    expect(backToS1.grid[0].map((t) => t.letter).join("")).toBe("CRANE");
+
+    const backToS0 = undoMove(backToS1);
+    expect(backToS0.slidesRemaining).toBe(5);
+    expect(backToS0.grid[0].map((t) => t.letter).join("")).toBe("RANEC");
+    expect(backToS0.history).toHaveLength(0);
+  });
+
+  it("enters final_stamp at 0 slides, blocks sliding, allows final stamps, and finishes proof_sheet", () => {
+    const board = makeCustomBoard(["RANEC", "XXXXX", "YYYYY", "ZZZZZ", "QQQQQ"], 1);
+    const s0 = createGameState(board);
+
+    // Spend last slide to align CRANE
+    const s1 = applySlide(s0, "row", 0, 1).state;
+    expect(s1.slidesRemaining).toBe(0);
+    expect(s1.status).toBe("final_stamp");
+
+    // Further sliding is blocked
+    const blocked = applySlide(s1, "row", 0, 1);
+    expect(blocked.moved).toBe(false);
+    expect(blocked.state.status).toBe("final_stamp");
+
+    // Stamping CRANE is allowed during final_stamp!
+    const stamped = stampWord(s1, [
+      { r: 0, c: 0 },
+      { r: 0, c: 1 },
+      { r: 0, c: 2 },
+      { r: 0, c: 3 },
+      { r: 0, c: 4 },
+    ]);
+    expect(stamped.stamped).toBe(true);
+    expect(countLockedTiles(stamped.state.grid)).toBe(5);
+    // Since no valid words remain on the board, it transitions cleanly to proof_sheet
+    expect(stamped.state.status).toBe("proof_sheet");
+
+    // Also test explicit finishProofSheet from final_stamp
+    const finished = finishProofSheet(s1);
+    expect(finished.status).toBe("proof_sheet");
+  });
+
+  it("triggers immediate full_press and awards Full Press + unused slide bonuses when locking 25th tile", () => {
+    const board = generateBoard("test-near-finish");
+    const s0 = createGameState(board);
+    expect(countLockedTiles(s0.grid)).toBe(20);
+    expect(s0.slidesRemaining).toBe(1);
+
+    const res = stampWord(s0, [
+      { r: 4, c: 0 },
+      { r: 4, c: 1 },
+      { r: 4, c: 2 },
+      { r: 4, c: 3 },
+      { r: 4, c: 4 },
+    ]);
+    expect(res.stamped).toBe(true);
+    expect(res.state.status).toBe("full_press");
+    expect(res.state.fullPressBonus).toBe(FULL_PRESS_BONUS);
+    expect(res.state.unusedSlidesBonus).toBe(1 * UNUSED_SLIDE_BONUS);
+    expect(res.state.score).toBe(100 + FULL_PRESS_BONUS + UNUSED_SLIDE_BONUS);
+
+    const emojiGrid = generateShareGrid(res.state.grid);
+    const lines = emojiGrid.split("\n");
+    expect(lines).toHaveLength(5);
+    expect(emojiGrid).toContain("🟨");
+    expect(emojiGrid).toContain("⬛");
+  });
+});
+
+describe("Deterministic Daily Board Generator", () => {
+  it("produces identical boards for identical seeds, preserves letter multisets, and is solvable within parSlides", () => {
+    const seed = "2026-12-14";
+    const b1 = generateBoard(seed);
+    const b2 = generateBoard(seed);
+
+    // Deterministic output
+    expect(b1.solutionGrid).toEqual(b2.solutionGrid);
+    expect(b1.grid.map((r) => r.map((t) => t.letter))).toEqual(
+      b2.grid.map((r) => r.map((t) => t.letter)),
+    );
+    expect(b1.scrambleMoves).toEqual(b2.scrambleMoves);
+    expect(b1.inverseMoves.length).toBeLessThanOrEqual(b1.parSlides);
+
+    // Exact letter multiset preservation
+    const sortLetters = (letters: string[]) => [...letters].sort().join("");
+    const startLetters = b1.grid.flat().map((t) => t.letter);
+    const solLetters = b1.solutionGrid.flat();
+    expect(sortLetters(startLetters)).toBe(sortLetters(solLetters));
+
+    // Starting grid must differ from solution grid
+    const startStr = b1.grid.map((r) => r.map((t) => t.letter).join("")).join("/");
+    const solStr = b1.solutionGrid.map((r) => r.join("")).join("/");
+    expect(startStr).not.toBe(solStr);
+
+    // Replay inverse scramble sequence -> restores exact solution grid within parSlides
+    let state = createGameState(b1);
+    for (const move of b1.inverseMoves) {
+      const res = applySlide(state, move.axis, move.index, move.delta);
+      expect(res.moved).toBe(true);
+      state = res.state;
+    }
+
+    const solvedLetters = state.grid.map((r) => r.map((t) => t.letter));
+    expect(solvedLetters).toEqual(b1.solutionGrid);
+
+    // Verify every single tile in the solution grid belongs to at least one valid word
+    const solvedWords = findValidWords(state.grid);
+    const covered = new Set<string>();
+    for (const w of solvedWords) {
+      for (const pt of w.coords) {
+        covered.add(`${pt.r},${pt.c}`);
+      }
+    }
+    expect(covered.size).toBe(25);
+  });
+});

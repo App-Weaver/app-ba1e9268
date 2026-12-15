@@ -1,7 +1,21 @@
-export default function Home() {
+import { LetterpressGame } from "@/components/LetterpressGame";
+import { getServerSession } from "@/lib/auth/server";
+
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const [params, session] = await Promise.all([searchParams, getServerSession()]);
+  const seedParam = typeof params.seed === "string" ? params.seed : null;
+
   return (
-    <main className="flex flex-1 items-center justify-center p-8">
-      <p className="text-slate-500">This app is being built.</p>
-    </main>
+    <LetterpressGame
+      initialSeed={seedParam}
+      user={
+        session
+          ? {
+              name: session.user.name,
+              email: session.user.email,
+            }
+          : null
+      }
+    />
   );
 }
