@@ -29,6 +29,7 @@ import { loadSavedGame, saveGameProgress, usePersistence } from "@/hooks/usePers
 import { getCurrentTier } from "@/lib/mastery";
 import { Board } from "./Board";
 import { Header } from "./Header";
+import { InlineCluesPanel } from "./InlineCluesPanel";
 import type { BurstEvent } from "./ParticleBurst";
 import { ProofSheetModal } from "./ProofSheetModal";
 import { SolutionCluesModal } from "./SolutionCluesModal";
@@ -574,7 +575,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
       </section>
 
       {/* Center 5x5 Cast-Iron Letterpress Frame */}
-      <div className="flex flex-1 items-center justify-center py-1">
+      <div className="flex shrink-0 items-center justify-center py-0.5">
         <Board
           boardRef={boardRef}
           grid={replayActive ? replayGrid : state.grid}
@@ -591,6 +592,13 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
           onTilePointerCancel={handleTilePointerCancel}
         />
       </div>
+
+      {/* Inline Crossword Definitions directly under the puzzle */}
+      <InlineCluesPanel
+        key={state.seed}
+        state={state}
+        onExpandModal={() => setShowClues(true)}
+      />
 
       {/* Lower Thumb-Zone: Solution Replay Bar OR Stamp Bar */}
       {replayActive ? (

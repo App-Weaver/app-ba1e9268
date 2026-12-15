@@ -112,7 +112,7 @@ export function Board({
     <div
       ref={boardRef}
       data-testid="letterpress-board"
-      className={`relative mx-auto aspect-square w-full max-w-[354px] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-2.5 shadow-[0_12px_28px_rgba(35,30,26,0.28),inset_0_2px_10px_rgba(0,0,0,0.65)] ${shakeClass}`}
+      className={`relative mx-auto aspect-square w-full max-w-[min(332px,42dvh)] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-2.5 shadow-[0_12px_28px_rgba(35,30,26,0.28),inset_0_2px_10px_rgba(0,0,0,0.65)] ${shakeClass}`}
     >
       {/* Decorative cast-iron corner rivets */}
       <span aria-hidden="true" className="absolute top-1.5 left-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />

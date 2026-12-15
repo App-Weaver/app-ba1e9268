@@ -216,7 +216,21 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await page.getByTestId("difficulty-master").click();
     expect(await page.locator('[data-riveted="true"]').count()).toBe(0);
 
-    // 2. Crossword Clues modal opens with definitions for the intended solution words
+    // 2. Inline definitions panel is visible directly under the puzzle board with tabs and peek
+    const boardBox = await page.getByTestId("letterpress-board").boundingBox();
+    const inlineClues = page.getByTestId("inline-clues-panel");
+    await expect(inlineClues).toBeVisible();
+    const cluesBox = await inlineClues.boundingBox();
+    expect(boardBox).not.toBeNull();
+    expect(cluesBox).not.toBeNull();
+    expect(cluesBox!.y).toBeGreaterThanOrEqual(boardBox!.y + boardBox!.height - 4);
+    expect(await inlineClues.locator('[data-testid^="inline-clue-"]').count()).toBeGreaterThanOrEqual(5);
+
+    await page.getByTestId("inline-clues-tab-across").click();
+    await expect(inlineClues.getByTestId("inline-clue-across-1")).toBeVisible();
+    await page.getByTestId("inline-clues-tab-all").click();
+
+    // Full Crossword Clues modal still opens from the header button
     await page.getByTestId("clues-button").click();
     const cluesModal = page.getByTestId("clues-modal");
     await expect(cluesModal).toBeVisible();
