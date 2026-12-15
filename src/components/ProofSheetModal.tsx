@@ -23,6 +23,7 @@ interface ProofSheetModalProps {
   metaStats: PressMetaStats;
   practiceDifficulty: PracticeDifficulty;
   defaultPlayerName?: string;
+  autoPostedAs?: string | null;
   onSelectDifficulty: (diff: PracticeDifficulty) => void;
   onStartReplay: () => void;
   onOpenClues: () => void;
@@ -35,6 +36,7 @@ export function ProofSheetModal({
   metaStats,
   practiceDifficulty,
   defaultPlayerName,
+  autoPostedAs,
   onSelectDifficulty,
   onStartReplay,
   onOpenClues,
@@ -310,12 +312,14 @@ export function ProofSheetModal({
               View Board →
             </Link>
           </div>
-          {lbSubmitted ? (
+          {autoPostedAs || lbSubmitted ? (
             <p
               data-testid="leaderboard-submitted-msg"
               className="mt-1.5 text-xs font-semibold text-[#2d6a3e]"
             >
-              Posted as {playerName.trim()}!
+              {autoPostedAs
+                ? `Auto-posted as ${autoPostedAs}!`
+                : `Posted as ${playerName.trim()}!`}
             </p>
           ) : (
             <div className="mt-1.5 flex items-center gap-1.5">

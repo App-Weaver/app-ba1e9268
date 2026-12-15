@@ -103,7 +103,8 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
       return;
     }
     if (!bestLocalRun) {
-      setSubmitMessage("Finish a puzzle first to post your score!");
+      savePlayerName(trimmed);
+      setSubmitMessage(`Saved as ${trimmed}! Future Daily puzzles will auto-post.`);
       return;
     }
     setSubmitting(true);
@@ -201,16 +202,16 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
           <button
             type="submit"
             data-testid="leaderboard-post-button"
-            disabled={submitting || !bestLocalRun}
+            disabled={submitting}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#9e3b24] px-3.5 text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-95 disabled:opacity-45"
           >
             <Send className="h-3.5 w-3.5" />
-            <span>{submitting ? "Posting…" : "Post"}</span>
+            <span>{submitting ? "Posting…" : bestLocalRun ? "Post" : "Save Name"}</span>
           </button>
         </div>
         {!bestLocalRun && (
           <p className="mt-1.5 text-[11px] text-[#7c6d5f]">
-            Finish any puzzle on this device to unlock one-tap posting.
+            Save your name now and future Daily puzzles will auto-post when you finish.
           </p>
         )}
         {submitMessage && (

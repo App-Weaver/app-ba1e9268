@@ -25,7 +25,7 @@ import {
 import { findBestNudge, validateSelection } from "@/engine/validator";
 import { useAudioHaptics } from "@/hooks/useAudioHaptics";
 import { useBoardGesture } from "@/hooks/useBoardGesture";
-import { loadSavedGame, saveGameProgress, usePersistence } from "@/hooks/usePersistence";
+import { getRunKey, loadSavedGame, saveGameProgress, usePersistence } from "@/hooks/usePersistence";
 import { getCurrentTier } from "@/lib/mastery";
 import { Board } from "./Board";
 import { DailyArchiveModal } from "./DailyArchiveModal";
@@ -95,9 +95,10 @@ export function LetterpressGame({
   const burstIdRef = useRef(0);
   const practiceCounterRef = useRef(1);
   const feedbackTimerRef = useRef<number | null>(null);
+  const hasHydratedRef = useRef(false);
 
   const audio = useAudioHaptics();
-  const { metaStats, recordCompletedRun } = usePersistence(Boolean(user));
+  const { metaStats, autoPostedRuns, recordCompletedRun } = usePersistence(Boolean(user));
 
   // Hydrate saved daily progress from localStorage after mount (skipped for test-* seeds)
   useEffect(() => {
@@ -105,6 +106,7 @@ export function LetterpressGame({
     queueMicrotask(() => {
       if (!active) return;
       const saved = loadSavedGame(resolvedSeed, initialMode);
+      hasHydratedRef.current = true;
       if (saved) {
         setState(saved);
         if (saved.status === "full_press" || saved.status === "proof_sheet") {
@@ -138,6 +140,7 @@ export function LetterpressGame({
 
   // Persist in-progress / completed board state and trigger meta-loop sync on completion
   useEffect(() => {
+    if (!hasHydratedRef.current) return;
     saveGameProgress(state);
     if (state.status === "full_press" || state.status === "proof_sheet") {
       recordCompletedRun(state);
@@ -793,6 +796,7 @@ export function LetterpressGame({
           metaStats={metaStats}
           practiceDifficulty={practiceDifficulty}
           defaultPlayerName={user?.name}
+          autoPostedAs={autoPostedRuns[getRunKey(state)] ?? null}
           onSelectDifficulty={setPracticeDifficulty}
           onStartReplay={handleStartReplay}
           onOpenClues={() => {

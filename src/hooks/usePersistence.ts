@@ -14,6 +14,30 @@ import {
 const META_KEY = "letterpress_lock_meta_v1";
 const RUN_PREFIX = "letterpress_lock_run_v1:";
 const PLAYER_NAME_KEY = "letterpress_lock_player_name_v1";
+const AUTO_POSTED_KEY = "letterpress_lock_lb_posted_v1";
+
+function readAutoPostedMap(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(AUTO_POSTED_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAutoPostedEntry(runKey: string, playerName: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const map = readAutoPostedMap();
+    map[runKey] = playerName;
+    window.localStorage.setItem(AUTO_POSTED_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadSavedPlayerName(): string {
   if (typeof window === "undefined") return "";
@@ -104,15 +128,21 @@ export function readLocalMeta(): PressMetaStats {
   }
 }
 
+export function getRunKey(state: GameState): string {
+  return `${state.mode}:${state.seed}:${state.status}:${state.score}`;
+}
+
 export function usePersistence(isSignedIn: boolean) {
   const [metaStats, setMetaStats] = useState<PressMetaStats>(EMPTY_META_STATS);
   const [recordedKeys, setRecordedKeys] = useState<Set<string>>(() => new Set());
+  const [autoPostedRuns, setAutoPostedRuns] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
       setMetaStats(readLocalMeta());
+      setAutoPostedRuns(readAutoPostedMap());
     });
     return () => {
       active = false;
@@ -122,7 +152,7 @@ export function usePersistence(isSignedIn: boolean) {
   const recordCompletedRun = useCallback(
     (state: GameState) => {
       if (state.status !== "full_press" && state.status !== "proof_sheet") return;
-      const runKey = `${state.mode}:${state.seed}:${state.status}:${state.score}`;
+      const runKey = getRunKey(state);
       if (recordedKeys.has(runKey)) return;
 
       setRecordedKeys((prev) => new Set(prev).add(runKey));
@@ -185,6 +215,31 @@ export function usePersistence(isSignedIn: boolean) {
         return next;
       });
 
+      if (isDaily && !state.seed.startsWith("test-")) {
+        const savedName = loadSavedPlayerName().trim();
+        const existingPosted = readAutoPostedMap();
+        if (savedName.length > 0 && !existingPosted[runKey]) {
+          saveAutoPostedEntry(runKey, savedName);
+          setAutoPostedRuns((prev) => ({ ...prev, [runKey]: savedName }));
+          void fetch("/api/leaderboard", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              playerName: savedName,
+              seed: state.seed,
+              mode: "daily",
+              difficulty: state.difficulty ?? "journeyman",
+              medal,
+              score: state.score,
+              slidesUsed: state.slidesUsed,
+              parSlides: state.parSlides,
+              lockedTiles,
+              intersections: state.totalIntersections,
+            }),
+          }).catch(() => {});
+        }
+      }
+
       if (isSignedIn && !state.seed.startsWith("test-")) {
         void fetch("/api/runs", {
           method: "POST",
@@ -209,6 +264,7 @@ export function usePersistence(isSignedIn: boolean) {
 
   return {
     metaStats,
+    autoPostedRuns,
     recordCompletedRun,
   };
 }

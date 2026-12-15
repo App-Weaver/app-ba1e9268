@@ -314,4 +314,88 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     const runsCount = Number(await page.getByTestId("stats-total-runs").innerText());
     expect(runsCount).toBeGreaterThanOrEqual(1);
   });
+
+  test("auto-posts completed Daily puzzle to the leaderboard when player name is set", async ({
+    page,
+  }) => {
+    // 1. Save player name on /leaderboard (no login required)
+    await page.goto("/leaderboard");
+    await page.getByTestId("leaderboard-name-input").fill("AutoPressman");
+    await page.getByTestId("leaderboard-post-button").click();
+    await expect(page.getByText("Saved as AutoPressman!")).toBeVisible();
+
+    // 2. Seed a near-complete daily board in localStorage and finish it
+    await page.evaluate(() => {
+      window.localStorage.setItem("letterpress_lock_tutorial_seen_v1", "1");
+      const rows = ["SLATE", "TRACE", "PLATE", "BOARD", "CRANE"];
+      const grid = rows.map((word, r) =>
+        word.split("").map((letter, c) => ({
+          id: `t-${r}-${c}`,
+          letter,
+          locked: r < 4,
+          intersections: 0,
+          lockedAxes: r < 4 ? ["row"] : [],
+        })),
+      );
+      const state = {
+        seed: "2026-12-02",
+        mode: "daily",
+        difficulty: "journeyman",
+        grid,
+        initialGrid: grid,
+        inverseMoves: [],
+        solutionGrid: rows.map((w) => w.split("")),
+        parSlides: 15,
+        slidesRemaining: 14,
+        slidesUsed: 1,
+        score: 200,
+        fullPressBonus: 0,
+        unusedSlidesBonus: 0,
+        totalIntersections: 0,
+        stampedWords: [],
+        validWords: [
+          {
+            word: "CRANE",
+            axis: "row",
+            index: 4,
+            start: 0,
+            end: 4,
+            coords: [
+              { r: 4, c: 0 },
+              { r: 4, c: 1 },
+              { r: 4, c: 2 },
+              { r: 4, c: 3 },
+              { r: 4, c: 4 },
+            ],
+            intersectionCount: 0,
+            multiplier: 1,
+            basePoints: 50,
+            totalPoints: 50,
+          },
+        ],
+        status: "playing",
+        history: [],
+      };
+      window.localStorage.setItem(
+        "letterpress_lock_run_v1:daily:2026-12-02",
+        JSON.stringify(state),
+      );
+    });
+
+    await page.goto("/?archive=2026-12-02");
+    await expect(page.getByTestId("tile-4-0")).toHaveText("C");
+    await expect(page.getByTestId("tile-4-0")).toHaveAttribute("data-valid-word-hint", "true");
+    await page.getByTestId("tile-4-0").click();
+    await page.getByTestId("stamp-word-button").click();
+
+    // Proof Sheet confirms auto-post without clicking Post
+    await expect(page.getByTestId("leaderboard-submitted-msg")).toContainText(
+      "Auto-posted as AutoPressman!",
+    );
+
+    // Leaderboard immediately contains the auto-posted daily run
+    await page.goto("/leaderboard");
+    await expect(page.getByTestId("leaderboard-list")).toContainText("AutoPressman");
+    await expect(page.getByTestId("leaderboard-list")).toContainText("2026-12-02");
+  });
 });
