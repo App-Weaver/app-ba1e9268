@@ -108,7 +108,7 @@ export function StampBar({
                 </span>
               ) : selectedLetters.length > 0 ? (
                 <span className="truncate">
-                  {selectedLetters} — select 3–5 letter word
+                  {selectedLetters} — select 2–5 letter word
                 </span>
               ) : (
                 <span className="truncate">

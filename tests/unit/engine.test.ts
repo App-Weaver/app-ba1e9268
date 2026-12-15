@@ -151,7 +151,8 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
     // No auto-locking!
     expect(countLockedTiles(slid.grid)).toBe(0);
 
-    // Reject <3 letters
+    // Reject <2 letters and non-dictionary 2-letter pairs
+    expect(validateSelection(slid.grid, [{ r: 0, c: 0 }]).valid).toBe(false);
     expect(validateSelection(slid.grid, [{ r: 0, c: 0 }, { r: 0, c: 1 }]).valid).toBe(false);
 
     // Reject diagonal
@@ -203,6 +204,32 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       { r: 0, c: 4 },
     ]);
     expect(duplicate.stamped).toBe(false);
+  });
+
+  it("allows common 2-letter glue words (AT, IN, ON, TO, UP, OR) to absorb stranded tiles", () => {
+    const board = makeCustomBoard(
+      ["ATXXX", "INYYY", "ONZZZ", "TOQQQ", "UPORV"],
+      DEFAULT_PAR_SLIDES,
+      [
+        [true, false, true, true, true],
+        [true, true, true, true, true],
+        [true, true, true, true, true],
+        [true, true, true, true, true],
+        [true, true, true, true, true],
+      ],
+    );
+    const state0 = createGameState(board);
+    expect(state0.validWords.some((w) => w.word === "AT")).toBe(true);
+
+    // Stamp 2-letter glue word AT to absorb the single stranded 'T' tile
+    const res = stampWord(state0, [
+      { r: 0, c: 0 },
+      { r: 0, c: 1 },
+    ]);
+    expect(res.stamped).toBe(true);
+    expect(res.record?.word).toBe("AT");
+    expect(res.record?.points).toBe(15);
+    expect(res.state.status).toBe("full_press");
   });
 
   it("applies 2x/3x multipliers on perpendicular cross-locks and 1x on same-axis extensions (CART -> CARTS)", () => {
@@ -389,6 +416,8 @@ describe("Deterministic Daily Board Generator", () => {
       b2.grid.map((r) => r.map((t) => t.letter)),
     );
     expect(b1.scrambleMoves).toEqual(b2.scrambleMoves);
+    expect(b1.scrambleMoves.length).toBeGreaterThanOrEqual(5);
+    expect(b1.scrambleMoves.length).toBeLessThanOrEqual(7);
     expect(b1.inverseMoves.length).toBeLessThanOrEqual(b1.parSlides);
 
     // Starts with 3–5 pre-locked Riveted anchor tiles matching the solution grid

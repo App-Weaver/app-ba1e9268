@@ -1,5 +1,12 @@
-// Curated, clean English 3-5 letter dictionary for Letterpress Lock.
-// Favors recognizable everyday words; excludes obscure abbreviations and offensive terms.
+// Curated, clean English 2-5 letter dictionary for Letterpress Lock.
+// Favors recognizable everyday words (including common 2-letter glue words); excludes obscure abbreviations and offensive terms.
+
+export const WORDS_2: readonly string[] = [
+  "AM", "AN", "AS", "AT", "AX", "BE", "BY", "DO", "EX", "GO",
+  "HA", "HE", "HI", "HO", "IF", "IN", "IS", "IT", "MA", "ME",
+  "MY", "NO", "OF", "OH", "OK", "ON", "OR", "OX", "PA", "PI",
+  "RE", "SH", "SO", "TO", "UH", "UM", "UP", "US", "WE", "YO",
+];
 
 export const WORDS_3: readonly string[] = [
   "ACE", "ACT", "ADD", "AGE", "AGO", "AID", "AIM", "AIR", "ALL", "AND", "ANT", "ANY",
@@ -282,12 +289,13 @@ export const WORDS_5: readonly string[] = [
 ];
 
 export const DICTIONARY: ReadonlySet<string> = new Set<string>([
+  ...WORDS_2,
   ...WORDS_3,
   ...WORDS_4,
   ...WORDS_5,
 ]);
 
 export function isValidDictionaryWord(word: string): boolean {
-  if (word.length < 3 || word.length > 5) return false;
+  if (word.length < 2 || word.length > 5) return false;
   return DICTIONARY.has(word.toUpperCase());
 }

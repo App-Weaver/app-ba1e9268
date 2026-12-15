@@ -213,15 +213,18 @@ export function generateBoard(
   const solutionGrid = constructSolutionGrid(rng);
   let grid = buildInitialGrid(solutionGrid, rng);
 
-  const scrambleCount = randomInt(rng, 4, 6);
+  // Cap scramble depth at 5–7 slides so several words stay 1 slide away on Turn 1
+  const scrambleCount = randomInt(rng, 5, 7);
   // Favor gentle 1-tile shifts so words stay visually recognizable and approachable
   const deltas = [-1, -1, 1, 1, -2, 2] as const;
   const scrambleMoves: SlideMove[] = [];
 
   let lastAxis: Axis | null = null;
   let lastIndex = -1;
+  let attempts = 0;
 
-  for (let step = 0; step < scrambleCount; step++) {
+  while (scrambleMoves.length < scrambleCount && attempts < 40) {
+    attempts++;
     let axis: Axis;
     let index: number;
     do {

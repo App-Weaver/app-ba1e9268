@@ -19,7 +19,8 @@ export function computeIntersectionMultiplier(perpendicularCrossCount: number): 
 export function computeBasePoints(wordLength: number): number {
   if (wordLength >= 5) return 100;
   if (wordLength === 4) return 60;
-  return 30;
+  if (wordLength === 3) return 30;
+  return 15;
 }
 
 function buildValidWord(grid: Grid, axis: Axis, coords: readonly Coord[]): ValidWord {
@@ -55,7 +56,7 @@ function buildValidWord(grid: Grid, axis: Axis, coords: readonly Coord[]): Valid
 }
 
 /**
- * Finds all currently formed valid 3-5 letter words (left-to-right or top-to-bottom)
+ * Finds all currently formed valid 2-5 letter words (left-to-right or top-to-bottom)
  * that contain at least 1 unlocked tile.
  */
 export function findValidWords(grid: Grid): ValidWord[] {
@@ -63,8 +64,8 @@ export function findValidWords(grid: Grid): ValidWord[] {
 
   // Horizontal (left-to-right)
   for (let r = 0; r < BOARD_SIZE; r++) {
-    for (let start = 0; start <= BOARD_SIZE - 3; start++) {
-      for (let len = 3; len <= BOARD_SIZE - start; len++) {
+    for (let start = 0; start <= BOARD_SIZE - 2; start++) {
+      for (let len = 2; len <= BOARD_SIZE - start; len++) {
         let word = "";
         let hasUnlocked = false;
         const coords: Coord[] = [];
@@ -83,8 +84,8 @@ export function findValidWords(grid: Grid): ValidWord[] {
 
   // Vertical (top-to-bottom)
   for (let c = 0; c < BOARD_SIZE; c++) {
-    for (let start = 0; start <= BOARD_SIZE - 3; start++) {
-      for (let len = 3; len <= BOARD_SIZE - start; len++) {
+    for (let start = 0; start <= BOARD_SIZE - 2; start++) {
+      for (let len = 2; len <= BOARD_SIZE - start; len++) {
         let word = "";
         let hasUnlocked = false;
         const coords: Coord[] = [];
@@ -119,12 +120,12 @@ export type ValidationResult =
 
 /**
  * Validates a manual tile selection for stamping.
- * Rejects <3 or >5 letters, diagonals, reverse order, non-contiguous paths,
+ * Rejects <2 or >5 letters, diagonals, reverse order, non-contiguous paths,
  * non-dictionary words, and already 100% locked words.
  */
 export function validateSelection(grid: Grid, coords: readonly Coord[]): ValidationResult {
-  if (coords.length < 3 || coords.length > 5) {
-    return { valid: false, reason: "Select 3 to 5 contiguous tiles." };
+  if (coords.length < 2 || coords.length > 5) {
+    return { valid: false, reason: "Select 2 to 5 contiguous tiles." };
   }
 
   for (const { r, c } of coords) {
