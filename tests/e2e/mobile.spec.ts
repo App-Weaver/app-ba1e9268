@@ -224,6 +224,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     expect(boardBox).not.toBeNull();
     expect(cluesBox).not.toBeNull();
     expect(cluesBox!.y).toBeGreaterThanOrEqual(boardBox!.y + boardBox!.height - 4);
+    expect(cluesBox!.height).toBeGreaterThanOrEqual(200);
     expect(await inlineClues.locator('[data-testid^="inline-clue-"]').count()).toBeGreaterThanOrEqual(5);
 
     await page.getByTestId("inline-clues-tab-across").click();

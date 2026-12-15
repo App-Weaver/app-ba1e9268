@@ -520,7 +520,7 @@ export function LetterpressGame({
   const isArchiveActive = state.mode === "daily" && state.seed !== todaySeed;
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-md flex-col justify-between overflow-hidden overscroll-none px-3.5 py-2 sm:py-3.5">
+    <main className="mx-auto flex h-dvh w-full max-w-md flex-col gap-1.5 overflow-hidden overscroll-none px-3.5 py-2 sm:py-3">
       <Header
         muted={audio.muted}
         onToggleMute={audio.toggleMute}
@@ -528,135 +528,119 @@ export function LetterpressGame({
         user={user}
       />
 
-      {/* Dedicated 3-way Puzzle Mode Switcher: Daily | Practice | Archive */}
+      {/* Unified Mode + Practice Difficulty Controls */}
       {!replayActive && (
-        <div
-          role="tablist"
-          aria-label="Puzzle mode switcher"
-          className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#efe6d8] p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={state.mode === "daily" && !isArchiveActive}
-            data-testid="mode-daily"
-            onClick={() => handleSwitchMode("daily")}
-            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition active:scale-[0.98] ${
-              state.mode === "daily" && !isArchiveActive
-                ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
-                : "text-[#5e5145] hover:bg-[#e5dac9]"
-            }`}
+        <div className="flex shrink-0 flex-col gap-1">
+          <div
+            role="tablist"
+            aria-label="Puzzle mode switcher"
+            className="grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#efe6d8] p-0.5"
           >
-            <Sun className="h-3.5 w-3.5" />
-            <span>Daily</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={state.mode === "daily" && !isArchiveActive}
+              data-testid="mode-daily"
+              onClick={() => handleSwitchMode("daily")}
+              className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] ${
+                state.mode === "daily" && !isArchiveActive
+                  ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                  : "text-[#5e5145] hover:bg-[#e5dac9]"
+              }`}
+            >
+              <Sun className="h-3 w-3" />
+              <span>Daily</span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={state.mode === "practice"}
-            data-testid="mode-practice"
-            onClick={() => handleSwitchMode("practice")}
-            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition active:scale-[0.98] ${
-              state.mode === "practice"
-                ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
-                : "text-[#5e5145] hover:bg-[#e5dac9]"
-            }`}
-          >
-            <Shuffle className="h-3.5 w-3.5" />
-            <span>Practice</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={state.mode === "practice"}
+              data-testid="mode-practice"
+              onClick={() => handleSwitchMode("practice")}
+              className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] ${
+                state.mode === "practice"
+                  ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                  : "text-[#5e5145] hover:bg-[#e5dac9]"
+              }`}
+            >
+              <Shuffle className="h-3 w-3" />
+              <span>Practice</span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isArchiveActive}
-            data-testid="mode-archive"
-            onClick={() => handleSwitchMode("archive")}
-            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition active:scale-[0.98] ${
-              isArchiveActive
-                ? "bg-[#9e3b24] text-white shadow-2xs"
-                : "text-[#5e5145] hover:bg-[#e5dac9]"
-            }`}
-          >
-            <Calendar className="h-3.5 w-3.5" />
-            <span className="truncate">{isArchiveActive ? state.seed.slice(5) : "Archive"}</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isArchiveActive}
+              data-testid="mode-archive"
+              onClick={() => handleSwitchMode("archive")}
+              className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] ${
+                isArchiveActive
+                  ? "bg-[#9e3b24] text-white shadow-2xs"
+                  : "text-[#5e5145] hover:bg-[#e5dac9]"
+              }`}
+            >
+              <Calendar className="h-3 w-3" />
+              <span className="truncate">{isArchiveActive ? state.seed.slice(5) : "Archive"}</span>
+            </button>
+          </div>
+
+          {state.mode === "practice" && (
+            <div
+              aria-label="Practice difficulty presets"
+              className="grid grid-cols-3 gap-1"
+            >
+              {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
+                const preset = DIFFICULTY_PRESETS[tierId];
+                const active = (state.difficulty ?? practiceDifficulty) === tierId;
+                return (
+                  <button
+                    key={tierId}
+                    type="button"
+                    data-testid={`difficulty-${tierId}`}
+                    onClick={() => startPracticeBoard(tierId)}
+                    className={`rounded-lg border py-0.5 text-[10px] font-bold transition active:scale-[0.98] ${
+                      active
+                        ? "border-[#231e1a] bg-[#231e1a] text-[#f4ede2]"
+                        : "border-[#dfd3c2] bg-[#faf5ec] text-[#5e5145] hover:bg-[#ece2d2]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Practice Difficulty Presets bar (Apprentice, Journeyman, Master) */}
-      {state.mode === "practice" && !replayActive && (
-        <div
-          aria-label="Practice difficulty presets"
-          className="mt-1 grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#f3eadc] p-0.5"
-        >
-          {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
-            const preset = DIFFICULTY_PRESETS[tierId];
-            const active = (state.difficulty ?? practiceDifficulty) === tierId;
-            return (
-              <button
-                key={tierId}
-                type="button"
-                data-testid={`difficulty-${tierId}`}
-                onClick={() => startPracticeBoard(tierId)}
-                className={`rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] ${
-                  active
-                    ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
-                    : "text-[#5e5145] hover:bg-[#e6dbca]"
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Compact HUD Strip */}
+      {/* Sleek Single-Line Status Strip */}
       <section
         aria-label="Puzzle status"
-        className="my-1.5 grid grid-cols-3 gap-2 rounded-xl border border-[#dfd3c2] bg-[#faf5ec] px-3 py-2 shadow-2xs"
+        className="flex shrink-0 items-center justify-between rounded-lg bg-[#f3eadc]/80 px-2.5 py-1 text-xs"
       >
-        <div className="flex flex-col">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-semibold tracking-wider text-[#7c6d5f] uppercase">
-              Slides
-            </span>
-            <span
-              data-testid="golf-medal"
-              className={`rounded px-1.5 py-0.2 text-[9px] font-bold uppercase ${liveMedalClass}`}
-            >
-              {liveMedalLabel}
-            </span>
-          </div>
-          <span className="font-mono text-lg leading-tight font-bold text-[#231e1a]">
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono font-bold text-[#231e1a]">
             <span data-testid="slides-used">{state.slidesUsed}</span>
-            <span className="ml-1 text-[11px] font-normal text-[#8b7b6c]">
-              / Par {state.parSlides}
-            </span>
+            <span className="font-normal text-[#7c6d5f]">/{state.parSlides}</span>
+          </span>
+          <span
+            data-testid="golf-medal"
+            className={`rounded px-1.5 py-0.2 text-[9px] font-bold uppercase ${liveMedalClass}`}
+          >
+            {liveMedalLabel}
           </span>
         </div>
 
-        <div className="flex flex-col items-center">
-          <span className="text-[10px] font-semibold tracking-wider text-[#7c6d5f] uppercase">
-            Locked
-          </span>
-          <span className="font-mono text-lg leading-tight font-bold text-[#231e1a]">
-            {lockedCount}
-            <span className="text-xs font-normal text-[#8b7b6c]">/25</span>
-          </span>
-        </div>
+        <span className="font-mono font-bold text-[#231e1a]">
+          {lockedCount}
+          <span className="font-normal text-[#7c6d5f]">/25 locked</span>
+        </span>
 
-        <div className="flex flex-col items-end">
-          <span className="text-[10px] font-semibold tracking-wider text-[#7c6d5f] uppercase">
-            {currentTier.title}
-          </span>
-          <span className="font-mono text-lg leading-tight font-bold text-[#231e1a]">
-            {state.score}
-            <span className="ml-0.5 text-[10px] font-semibold text-[#8b7b6c]">pts</span>
-          </span>
-        </div>
+        <span className="font-mono font-bold text-[#231e1a]" title={currentTier.title}>
+          {state.score}
+          <span className="ml-0.5 text-[10px] font-semibold text-[#7c6d5f]">pts</span>
+        </span>
       </section>
 
       {/* Center 5x5 Cast-Iron Letterpress Frame */}

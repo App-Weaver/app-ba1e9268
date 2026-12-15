@@ -50,25 +50,25 @@ export function StampBar({
   const showEarlyPrint = status === "final_stamp" || slidesUsed >= parSlides;
 
   return (
-    <section className="flex w-full flex-col gap-2">
+    <section className="flex w-full shrink-0 flex-col gap-1.5">
       {/* Compact inline feedback or AI tip banner */}
       {(feedbackText || aiTip) && (
         <div
           role="status"
-          className="animate-notice-in flex items-center justify-between gap-2 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 py-1.5 text-xs text-[#4a3e33]"
+          className="animate-notice-in flex items-center justify-between gap-2 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 py-1 text-xs text-[#4a3e33]"
         >
           <span className="line-clamp-2">{feedbackText ?? aiTip}</span>
         </div>
       )}
 
       {/* Primary Stamp / Final-Stamp row */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         {isComplete ? (
           <>
             <button
               type="button"
               onClick={onOpenProofSheet}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#231e1a] px-4 text-sm font-bold text-[#f4ede2] shadow-sm transition hover:bg-[#352e28] active:scale-[0.98]"
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#231e1a] px-4 text-sm font-bold text-[#f4ede2] shadow-sm transition hover:bg-[#352e28] active:scale-[0.98]"
             >
               <Printer className="h-4 w-4 text-[#d49a3a]" />
               View Proof Sheet
@@ -76,7 +76,7 @@ export function StampBar({
             <button
               type="button"
               onClick={onNewPractice}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
             >
               <RefreshCw className="h-4 w-4" />
               Play Again
@@ -89,7 +89,7 @@ export function StampBar({
               data-testid="stamp-word-button"
               onClick={onStamp}
               disabled={!selectedWord}
-              className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold shadow-sm transition active:scale-[0.98] ${
+              className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 text-sm font-bold shadow-sm transition active:scale-[0.98] ${
                 selectedWord
                   ? "bg-[#9e3b24] text-white hover:bg-[#87311d]"
                   : "border border-[#d6c9b8] bg-[#ebe2d5] text-[#7c6d5f]"

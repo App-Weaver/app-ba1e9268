@@ -61,10 +61,10 @@ export function InlineCluesPanel({ state, onExpandModal }: InlineCluesPanelProps
     <section
       aria-label="Word definitions"
       data-testid="inline-clues-panel"
-      className="my-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs"
+      className="my-1 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs"
     >
       {/* Compact Header & Direction Tabs */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e8dece] px-2.5 py-1.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e8dece] px-2.5 py-1">
         <div className="flex items-center gap-1.5">
           <BookText className="h-3.5 w-3.5 text-[#9e3b24]" />
           <span className="text-[11px] font-bold tracking-wider text-[#231e1a] uppercase">
