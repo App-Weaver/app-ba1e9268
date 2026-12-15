@@ -10,8 +10,8 @@ import {
   undoMove,
 } from "@/engine/engine";
 import { generateBoard, getLocalDateSeed } from "@/engine/generator";
-import type { Axis, Coord, GameState, ValidWord } from "@/engine/types";
-import { validateSelection } from "@/engine/validator";
+import type { Axis, Coord, GameState, NudgeHint, ValidWord } from "@/engine/types";
+import { findBestNudge, validateSelection } from "@/engine/validator";
 import { useAudioHaptics } from "@/hooks/useAudioHaptics";
 import { useBoardGesture } from "@/hooks/useBoardGesture";
 import { loadSavedGame, saveGameProgress, usePersistence } from "@/hooks/usePersistence";
@@ -42,6 +42,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
   const [selectedCoords, setSelectedCoords] = useState<Coord[]>([]);
   const [showProofSheet, setShowProofSheet] = useState(false);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
+  const [nudgeHint, setNudgeHint] = useState<NudgeHint | null>(null);
   const [aiTip, setAiTip] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [shakeLevel, setShakeLevel] = useState<"none" | "sm" | "lg">("none");
@@ -142,6 +143,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
   const handleCommitSlide = useCallback(
     (axis: Axis, index: number, delta: number) => {
       setSelectedCoords([]);
+      setNudgeHint(null);
       setAiTip(null);
       setState((prev) => {
         const res = applySlide(prev, axis, index, delta);
@@ -201,10 +203,15 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
 
     setState(res.state);
     setSelectedCoords([]);
+    setNudgeHint(null);
     setAiTip(null);
 
     const isFullPress = res.state.status === "full_press";
     triggerStampJuice(res.record.coords, res.record.multiplier, isFullPress);
+
+    if (res.record.bonusSlideAwarded) {
+      showTempFeedback(`Stamped ${res.record.word}! +1 bonus slide`);
+    }
 
     if (isFullPress) {
       audio.playFullPress();
@@ -219,6 +226,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
 
   const handleUndo = useCallback(() => {
     setSelectedCoords([]);
+    setNudgeHint(null);
     setAiTip(null);
     setShowProofSheet(false);
     setState((prev) => undoMove(prev));
@@ -242,9 +250,54 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
     setShowProofSheet(true);
   }, []);
 
+  const handleNudge = useCallback(() => {
+    if (state.status !== "playing" && state.status !== "final_stamp") return;
+    setAiTip(null);
+
+    // If a valid word is already aligned and not yet selected, select it first;
+    // tapping Nudge again (or when no word is aligned) highlights the best slide lane!
+    if (state.validWords.length > 0 && selectedCoords.length === 0) {
+      const top = state.validWords[0];
+      setNudgeHint(null);
+      setSelectedCoords([...top.coords]);
+      showTempFeedback(`Ready to stamp: ${top.word} (+${top.totalPoints} pts) — tap Nudge again for a slide hint`);
+      audio.playDetentTick();
+      return;
+    }
+
+    if (state.slidesRemaining <= 0) {
+      showTempFeedback("No slides left — print your Proof Sheet to finish.");
+      return;
+    }
+
+    const best = findBestNudge(state.grid);
+    if (!best) {
+      showTempFeedback("Try sliding an open row or column to reshuffle letters.");
+      return;
+    }
+
+    setSelectedCoords([]);
+    setNudgeHint(best);
+    const laneName = best.axis === "row" ? `Row ${best.index + 1}` : `Col ${best.index + 1}`;
+    const dir =
+      best.axis === "row"
+        ? best.delta > 0
+          ? "right →"
+          : "left ←"
+        : best.delta > 0
+          ? "down ↓"
+          : "up ↑";
+    const steps = Math.abs(best.delta);
+    showTempFeedback(
+      `Nudge: Slide ${laneName} ${dir} ${steps === 1 ? "1 tile" : `${steps} tiles`} for ${best.word}`,
+    );
+    audio.playDetentTick();
+  }, [state, selectedCoords.length, audio, showTempFeedback]);
+
   const startPracticeBoard = useCallback(() => {
     const stamp = `${getLocalDateSeed()}-p${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
     setSelectedCoords([]);
+    setNudgeHint(null);
     setAiTip(null);
     setFeedbackText(null);
     setShowProofSheet(false);
@@ -384,6 +437,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
           selectedCoords={selectedCoords}
           recentlyStampedKeys={recentlyStampedKeys}
           dragState={dragState}
+          nudgeHint={nudgeHint}
           shakeLevel={shakeLevel}
           bursts={bursts}
           onTilePointerDown={handleTilePointerDown}
@@ -408,6 +462,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
         onUndo={handleUndo}
         onCycleWord={handleCycleWord}
         onFinishProofSheet={handleFinishProofSheet}
+        onNudge={handleNudge}
         onRequestAiTip={() => void handleRequestAiTip()}
         onNewPractice={startPracticeBoard}
         onOpenProofSheet={() => setShowProofSheet(true)}

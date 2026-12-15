@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
+import { Check, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
 import type { GameStatus, ValidWord } from "@/engine/types";
 
 interface StampBarProps {
@@ -17,6 +17,7 @@ interface StampBarProps {
   onUndo: () => void;
   onCycleWord: () => void;
   onFinishProofSheet: () => void;
+  onNudge: () => void;
   onRequestAiTip: () => void;
   onNewPractice: () => void;
   onOpenProofSheet: () => void;
@@ -36,6 +37,7 @@ export function StampBar({
   onUndo,
   onCycleWord,
   onFinishProofSheet,
+  onNudge,
   onRequestAiTip,
   onNewPractice,
   onOpenProofSheet,
@@ -98,6 +100,12 @@ export function StampBar({
                       {selectedWord.multiplier}×
                     </span>
                   )}
+                  {(selectedWord.word.length >= 5 || selectedWord.multiplier >= 2) &&
+                    status === "playing" && (
+                      <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold">
+                        +1 slide
+                      </span>
+                    )}
                   <span className="font-mono text-xs opacity-90">+{selectedWord.totalPoints}</span>
                 </span>
               ) : selectedLetters.length > 0 ? (
@@ -165,21 +173,23 @@ export function StampBar({
 
         <button
           type="button"
+          data-testid="nudge-button"
+          onClick={onNudge}
+          disabled={isComplete}
+          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+        >
+          <Lightbulb className="h-3.5 w-3.5 text-[#b87b22]" />
+          <span>Nudge</span>
+        </button>
+
+        <button
+          type="button"
           onClick={onRequestAiTip}
           disabled={aiLoading || isComplete}
           className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
         >
           <Sparkles className="h-3.5 w-3.5 text-[#9e3b24]" />
           <span>{aiLoading ? "…" : "AI Tip"}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onNewPractice}
-          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95"
-        >
-          <RefreshCw className="h-3.5 w-3.5 text-[#5e5145]" />
-          <span>Practice</span>
         </button>
       </div>
     </section>

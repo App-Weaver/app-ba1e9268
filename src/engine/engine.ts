@@ -162,21 +162,29 @@ export function stampWord(
     }),
   );
 
+  const lockedCount = countLockedTiles(nextGrid);
+  const nextValidWords = findValidWords(nextGrid);
+
+  // Reward players with +1 bonus slide for stamping a 5-letter word or brass cross-lock while playing
+  const earnsBonusSlide =
+    state.status === "playing" &&
+    lockedCount < BOARD_SIZE * BOARD_SIZE &&
+    (validWord.word.length >= 5 || validWord.multiplier >= 2);
+
   const record: StampedWordRecord = {
     word: validWord.word,
     axis: validWord.axis,
     coords: validWord.coords,
     multiplier: validWord.multiplier,
     points: validWord.totalPoints,
+    bonusSlideAwarded: earnsBonusSlide,
   };
-
-  const lockedCount = countLockedTiles(nextGrid);
-  const nextValidWords = findValidWords(nextGrid);
 
   let nextStatus: GameStatus = state.status;
   let fullPressBonus = state.fullPressBonus;
   let unusedSlidesBonus = state.unusedSlidesBonus;
   let nextScore = state.score + validWord.totalPoints;
+  const nextSlidesRemaining = earnsBonusSlide ? state.slidesRemaining + 1 : state.slidesRemaining;
 
   if (lockedCount === BOARD_SIZE * BOARD_SIZE) {
     nextStatus = "full_press";
@@ -194,6 +202,7 @@ export function stampWord(
       ...state,
       grid: nextGrid,
       score: nextScore,
+      slidesRemaining: nextSlidesRemaining,
       status: nextStatus,
       validWords: nextValidWords,
       stampedWords: [...state.stampedWords, record],

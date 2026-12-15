@@ -40,6 +40,14 @@ export interface StampedWordRecord {
   readonly coords: readonly Coord[];
   readonly multiplier: number;
   readonly points: number;
+  readonly bonusSlideAwarded?: boolean;
+}
+
+export interface NudgeHint {
+  readonly axis: Axis;
+  readonly index: number;
+  readonly delta: number;
+  readonly word: string;
 }
 
 export interface HistorySnapshot {
@@ -80,6 +88,6 @@ export interface GeneratedBoard {
 }
 
 export const BOARD_SIZE = 5;
-export const DEFAULT_PAR_SLIDES = 15;
+export const DEFAULT_PAR_SLIDES = 25;
 export const FULL_PRESS_BONUS = 500;
 export const UNUSED_SLIDE_BONUS = 40;

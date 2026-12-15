@@ -1,5 +1,14 @@
 import { isValidDictionaryWord } from "@/data/dictionary";
-import { BOARD_SIZE, type Axis, type Coord, type Grid, type Tile, type ValidWord } from "./types";
+import { skipWrapGrid } from "./skipWrap";
+import {
+  BOARD_SIZE,
+  type Axis,
+  type Coord,
+  type Grid,
+  type NudgeHint,
+  type Tile,
+  type ValidWord,
+} from "./types";
 
 export function computeIntersectionMultiplier(perpendicularCrossCount: number): number {
   if (perpendicularCrossCount >= 2) return 3;
@@ -165,4 +174,47 @@ export function validateSelection(grid: Grid, coords: readonly Coord[]): Validat
   }
 
   return { valid: true, word: candidate };
+}
+
+/**
+ * Finds the best single Skip-Wrap slide that aligns a new valid word on the board.
+ * Prefers 1-tile shifts and longer / higher-scoring words so players can spot moves easily.
+ */
+export function findBestNudge(grid: Grid): NudgeHint | null {
+  const existingKeys = new Set(
+    findValidWords(grid).map(
+      (w) => `${w.word}:${w.axis}:${w.coords[0].r},${w.coords[0].c}`,
+    ),
+  );
+
+  let best: (NudgeHint & { rank: number }) | null = null;
+  const axes: readonly Axis[] = ["row", "col"];
+  const deltas = [1, -1, 2, -2] as const;
+
+  for (const axis of axes) {
+    for (let index = 0; index < BOARD_SIZE; index++) {
+      for (const delta of deltas) {
+        const res = skipWrapGrid(grid, axis, index, delta);
+        if (!res.moved) continue;
+        const candidates = findValidWords(res.grid);
+        for (const cand of candidates) {
+          const key = `${cand.word}:${cand.axis}:${cand.coords[0].r},${cand.coords[0].c}`;
+          if (existingKeys.has(key)) continue;
+          const singleStepBonus = Math.abs(delta) === 1 ? 60 : 0;
+          const rank = cand.totalPoints + cand.unlockedCount * 15 + singleStepBonus;
+          if (!best || rank > best.rank) {
+            best = { axis, index, delta, word: cand.word, rank };
+          }
+        }
+      }
+    }
+  }
+
+  if (!best) return null;
+  return {
+    axis: best.axis,
+    index: best.index,
+    delta: best.delta,
+    word: best.word,
+  };
 }

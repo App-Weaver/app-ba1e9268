@@ -54,7 +54,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     expect(overflow).toBeLessThanOrEqual(2);
 
     const slidesBefore = Number(await page.getByTestId("slides-remaining").innerText());
-    expect(slidesBefore).toBe(15);
+    expect(slidesBefore).toBe(25);
 
     const row0Before = await getRowLetters(page, 0);
     const col0TailBefore = (await getColLetters(page, 0)).slice(1);
@@ -68,7 +68,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     ]);
 
     const slidesAfter = Number(await page.getByTestId("slides-remaining").innerText());
-    expect(slidesAfter).toBe(14);
+    expect(slidesAfter).toBe(24);
 
     const row0After = await getRowLetters(page, 0);
     expect(row0After).toBe("ANECR");
@@ -146,6 +146,14 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     // 1-tap Play Again resets immediately into active gameplay
     await page.getByTestId("play-again-button").click();
     await expect(preview).not.toBeVisible();
-    await expect(page.getByTestId("slides-remaining")).toHaveText("15");
+    await expect(page.getByTestId("slides-remaining")).toHaveText("25");
+  });
+
+  test("Nudge button selects ready words and highlights a helpful slide lane", async ({ page }) => {
+    await page.goto("/?seed=test-fixed-board");
+    // First tap selects an aligned word if present; second tap highlights the best slide lane
+    await page.getByTestId("nudge-button").click();
+    await page.getByTestId("nudge-button").click();
+    await expect(page.getByTestId("nudge-lane-highlight")).toBeVisible();
   });
 });

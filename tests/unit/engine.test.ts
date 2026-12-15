@@ -18,7 +18,7 @@ import {
   type GeneratedBoard,
   type Tile,
 } from "@/engine/types";
-import { findValidWords, validateSelection } from "@/engine/validator";
+import { findBestNudge, findValidWords, validateSelection } from "@/engine/validator";
 
 function makeGrid(
   rows: readonly string[],
@@ -298,7 +298,8 @@ describe("Lifecycle: Undo, Final Stamp Grace Period, Full Press & Share Grid", (
     ]).state;
 
     expect(s2.score).toBe(100);
-    expect(s2.slidesRemaining).toBe(4);
+    // Stamping 5-letter CRANE awards +1 bonus slide (4 -> 5)
+    expect(s2.slidesRemaining).toBe(5);
     expect(countLockedTiles(s2.grid)).toBe(5);
 
     const backToS1 = undoMove(s2);
@@ -417,5 +418,15 @@ describe("Deterministic Daily Board Generator", () => {
       }
     }
     expect(covered.size).toBe(25);
+  });
+
+  it("finds a 1-slide Nudge hint that aligns a valid word", () => {
+    const board = makeCustomBoard(["RANEC", "XXXXX", "YYYYY", "ZZZZZ", "QQQQQ"]);
+    const nudge = findBestNudge(board.grid);
+    expect(nudge).not.toBeNull();
+    expect(nudge?.axis).toBe("row");
+    expect(nudge?.index).toBe(0);
+    expect(nudge?.delta).toBe(1);
+    expect(nudge?.word).toBe("CRANE");
   });
 });

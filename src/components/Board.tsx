@@ -2,7 +2,7 @@
 
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { positiveMod } from "@/engine/skipWrap";
-import { BOARD_SIZE, type Coord, type Grid, type ValidWord } from "@/engine/types";
+import { BOARD_SIZE, type Coord, type Grid, type NudgeHint, type ValidWord } from "@/engine/types";
 import type { ActiveDragState } from "@/hooks/useBoardGesture";
 import { ParticleBurst, type BurstEvent } from "./ParticleBurst";
 import { Tile } from "./Tile";
@@ -14,6 +14,7 @@ interface BoardProps {
   selectedCoords: readonly Coord[];
   recentlyStampedKeys: ReadonlySet<string>;
   dragState: ActiveDragState | null;
+  nudgeHint: NudgeHint | null;
   shakeLevel: "none" | "sm" | "lg";
   bursts: readonly BurstEvent[];
   onTilePointerDown: (r: number, c: number, e: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -83,6 +84,7 @@ export function Board({
   selectedCoords,
   recentlyStampedKeys,
   dragState,
+  nudgeHint,
   shakeLevel,
   bursts,
   onTilePointerDown,
@@ -120,6 +122,29 @@ export function Board({
 
       {/* 5x5 recessed metal frame */}
       <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-1.5 overflow-hidden rounded-xl bg-[#181411] p-1.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
+        {/* Diegetic brass lane highlight when Nudge is active */}
+        {nudgeHint && (
+          <div
+            aria-hidden="true"
+            data-testid="nudge-lane-highlight"
+            className="pointer-events-none absolute z-0 rounded-lg border-2 border-[#e3ab44]/85 bg-[#e3ab44]/15 transition-all duration-200"
+            style={
+              nudgeHint.axis === "row"
+                ? {
+                    left: "4px",
+                    right: "4px",
+                    top: `calc(${nudgeHint.index * 20}% + 3px)`,
+                    height: "calc(20% - 6px)",
+                  }
+                : {
+                    top: "4px",
+                    bottom: "4px",
+                    left: `calc(${nudgeHint.index * 20}% + 3px)`,
+                    width: "calc(20% - 6px)",
+                  }
+            }
+          />
+        )}
         {grid.map((row, r) =>
           row.map((tile, c) => {
             const key = `${r},${c}`;

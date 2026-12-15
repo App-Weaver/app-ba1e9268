@@ -162,8 +162,9 @@ export function generateBoard(
   const solutionGrid = constructSolutionGrid(rng);
   let grid = buildInitialGrid(solutionGrid);
 
-  const scrambleCount = randomInt(rng, 10, 14);
-  const deltas = [-2, -1, 1, 2] as const;
+  const scrambleCount = randomInt(rng, 4, 6);
+  // Favor gentle 1-tile shifts so words stay visually recognizable and approachable
+  const deltas = [-1, -1, 1, 1, -2, 2] as const;
   const scrambleMoves: SlideMove[] = [];
 
   let lastAxis: Axis | null = null;
