@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applySlide,
+  computeGolfMedal,
   countLockedTiles,
   createGameState,
   finishProofSheet,
@@ -232,10 +233,6 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
     const isFullPress = res.state.status === "full_press";
     triggerStampJuice(res.record.coords, res.record.multiplier, isFullPress);
 
-    if (res.record.bonusSlideAwarded) {
-      showTempFeedback(`Stamped ${res.record.word}! +1 bonus slide`);
-    }
-
     if (isFullPress) {
       audio.playFullPress();
       window.setTimeout(() => setShowProofSheet(true), 240);
@@ -285,11 +282,6 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
       setSelectedCoords([...top.coords]);
       showTempFeedback(`Ready to stamp: ${top.word} (+${top.totalPoints} pts) — tap Nudge again for a slide hint`);
       audio.playDetentTick();
-      return;
-    }
-
-    if (state.slidesRemaining <= 0) {
-      showTempFeedback("No slides left — print your Proof Sheet to finish.");
       return;
     }
 
@@ -387,7 +379,7 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
     handleTilePointerCancel,
   } = useBoardGesture({
     grid: state.grid,
-    canSlide: state.status === "playing" && state.slidesRemaining > 0,
+    canSlide: state.status === "playing",
     onCommitSlide: handleCommitSlide,
     onTapTile: handleTapTile,
     onDetentTick: audio.playDetentTick,
@@ -395,6 +387,15 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
 
   const lockedCount = countLockedTiles(state.grid);
   const currentTier = getCurrentTier(metaStats);
+  const liveMedal = computeGolfMedal(state.slidesUsed, state.parSlides);
+  const liveMedalLabel =
+    liveMedal === "gold" ? "Gold" : liveMedal === "silver" ? "Silver" : "Bronze";
+  const liveMedalClass =
+    liveMedal === "gold"
+      ? "bg-[#d49a3a]/20 text-[#7d5111]"
+      : liveMedal === "silver"
+        ? "bg-[#8a8f98]/20 text-[#424750]"
+        : "bg-[#b06b3b]/20 text-[#6e3d1c]";
 
   return (
     <main className="mx-auto flex h-dvh w-full max-w-md flex-col justify-between overflow-hidden overscroll-none px-3.5 py-2.5 sm:py-4">
@@ -414,20 +415,22 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
         className="my-1.5 grid grid-cols-3 gap-2 rounded-xl border border-[#dfd3c2] bg-[#faf5ec] px-3 py-2 shadow-2xs"
       >
         <div className="flex flex-col">
-          <span className="text-[10px] font-semibold tracking-wider text-[#7c6d5f] uppercase">
-            Slides Left
-          </span>
-          <span
-            data-testid="slides-remaining"
-            className={`font-mono text-lg leading-tight font-bold ${
-              state.slidesRemaining === 0
-                ? "text-[#9e3b24]"
-                : state.slidesRemaining <= 3
-                  ? "text-[#b87b22]"
-                  : "text-[#231e1a]"
-            }`}
-          >
-            {state.slidesRemaining}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-semibold tracking-wider text-[#7c6d5f] uppercase">
+              Slides
+            </span>
+            <span
+              data-testid="golf-medal"
+              className={`rounded px-1.5 py-0.2 text-[9px] font-bold uppercase ${liveMedalClass}`}
+            >
+              {liveMedalLabel}
+            </span>
+          </div>
+          <span className="font-mono text-lg leading-tight font-bold text-[#231e1a]">
+            <span data-testid="slides-used">{state.slidesUsed}</span>
+            <span className="ml-1 text-[11px] font-normal text-[#8b7b6c]">
+              / Par {state.parSlides}
+            </span>
           </span>
         </div>
 
@@ -474,6 +477,8 @@ export function LetterpressGame({ initialSeed, user }: LetterpressGameProps) {
       {/* Lower Thumb-Zone Stamp Bar & Action Controls */}
       <StampBar
         status={state.status}
+        slidesUsed={state.slidesUsed}
+        parSlides={state.parSlides}
         selectedWord={selectedWord}
         selectedLetters={selectedLetters}
         validWordsCount={state.validWords.length}

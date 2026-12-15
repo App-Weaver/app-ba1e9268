@@ -119,17 +119,68 @@ function constructSolutionGrid(rng: () => number): string[][] {
   return FALLBACK_SOLUTION.map((w) => w.split(""));
 }
 
-function buildInitialGrid(solution: readonly (readonly string[])[]): Grid {
+const RIVET_PATTERNS: readonly {
+  readonly coords: readonly [number, number][];
+  readonly axis?: Axis;
+}[] = [
+  // 4 Corners (4 riveted anchors)
+  {
+    coords: [
+      [0, 0],
+      [0, 4],
+      [4, 0],
+      [4, 4],
+    ],
+  },
+  // 4 Corners + Center Pin (5 riveted anchors)
+  {
+    coords: [
+      [0, 0],
+      [0, 4],
+      [2, 2],
+      [4, 0],
+      [4, 4],
+    ],
+  },
+  // Vertical Center Spine (3 riveted anchors along col 2)
+  {
+    coords: [
+      [1, 2],
+      [2, 2],
+      [3, 2],
+    ],
+    axis: "col",
+  },
+  // Horizontal Center Spine (3 riveted anchors along row 2)
+  {
+    coords: [
+      [2, 1],
+      [2, 2],
+      [2, 3],
+    ],
+    axis: "row",
+  },
+];
+
+function buildInitialGrid(
+  solution: readonly (readonly string[])[],
+  rng: () => number,
+): Grid {
+  const pattern = RIVET_PATTERNS[Math.floor(rng() * RIVET_PATTERNS.length)];
+  const rivetSet = new Set(pattern.coords.map(([r, c]) => `${r},${c}`));
+
   return solution.map((row, r) =>
-    row.map(
-      (letter, c): Tile => ({
+    row.map((letter, c): Tile => {
+      const isRiveted = rivetSet.has(`${r},${c}`);
+      return {
         id: `t-${r}-${c}`,
         letter,
-        locked: false,
+        locked: isRiveted,
+        riveted: isRiveted,
         intersections: 0,
-        lockedAxes: [],
-      }),
-    ),
+        lockedAxes: isRiveted && pattern.axis ? [pattern.axis] : [],
+      };
+    }),
   );
 }
 
@@ -160,7 +211,7 @@ export function generateBoard(
 
   const rng = createPrng(seed);
   const solutionGrid = constructSolutionGrid(rng);
-  let grid = buildInitialGrid(solutionGrid);
+  let grid = buildInitialGrid(solutionGrid, rng);
 
   const scrambleCount = randomInt(rng, 4, 6);
   // Favor gentle 1-tile shifts so words stay visually recognizable and approachable

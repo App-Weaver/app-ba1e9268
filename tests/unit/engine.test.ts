@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applySlide,
+  computeGolfMedal,
   countLockedTiles,
   createGameState,
   finishProofSheet,
@@ -298,51 +299,54 @@ describe("Lifecycle: Undo, Final Stamp Grace Period, Full Press & Share Grid", (
     ]).state;
 
     expect(s2.score).toBe(100);
-    // Stamping 5-letter CRANE awards +1 bonus slide (4 -> 5)
-    expect(s2.slidesRemaining).toBe(5);
+    expect(s2.slidesUsed).toBe(1);
+    expect(s2.slidesRemaining).toBe(4);
     expect(countLockedTiles(s2.grid)).toBe(5);
 
     const backToS1 = undoMove(s2);
     expect(backToS1.score).toBe(0);
+    expect(backToS1.slidesUsed).toBe(1);
     expect(backToS1.slidesRemaining).toBe(4);
     expect(countLockedTiles(backToS1.grid)).toBe(0);
     expect(backToS1.grid[0].map((t) => t.letter).join("")).toBe("CRANE");
 
     const backToS0 = undoMove(backToS1);
+    expect(backToS0.slidesUsed).toBe(0);
     expect(backToS0.slidesRemaining).toBe(5);
     expect(backToS0.grid[0].map((t) => t.letter).join("")).toBe("RANEC");
     expect(backToS0.history).toHaveLength(0);
   });
 
-  it("enters final_stamp at 0 slides, blocks sliding, allows final stamps, and finishes proof_sheet", () => {
+  it("uses Golf Scoring (Par): allows unlimited slides past Par and awards Gold, Silver, or Bronze Stamp", () => {
     const board = makeCustomBoard(["RANEC", "XXXXX", "YYYYY", "ZZZZZ", "QQQQQ"], 1);
-    const s0 = createGameState(board);
+    let state = createGameState(board);
 
-    // Spend last slide to align CRANE
-    const s1 = applySlide(s0, "row", 0, 1).state;
-    expect(s1.slidesRemaining).toBe(0);
-    expect(s1.status).toBe("final_stamp");
+    // Slide 1 (At Par -> Gold)
+    state = applySlide(state, "row", 0, 1).state;
+    expect(state.slidesUsed).toBe(1);
+    expect(state.status).toBe("playing");
+    expect(computeGolfMedal(state.slidesUsed, state.parSlides)).toBe("gold");
 
-    // Further sliding is blocked
-    const blocked = applySlide(s1, "row", 0, 1);
-    expect(blocked.moved).toBe(false);
-    expect(blocked.state.status).toBe("final_stamp");
+    // Slide 2 (Par + 1 -> Silver, NEVER blocked!)
+    const overPar = applySlide(state, "row", 0, 1);
+    expect(overPar.moved).toBe(true);
+    expect(overPar.state.slidesUsed).toBe(2);
+    expect(overPar.state.status).toBe("playing");
+    expect(computeGolfMedal(overPar.state.slidesUsed, overPar.state.parSlides)).toBe("silver");
 
-    // Stamping CRANE is allowed during final_stamp!
-    const stamped = stampWord(s1, [
-      { r: 0, c: 0 },
-      { r: 0, c: 1 },
-      { r: 0, c: 2 },
-      { r: 0, c: 3 },
-      { r: 0, c: 4 },
-    ]);
-    expect(stamped.stamped).toBe(true);
-    expect(countLockedTiles(stamped.state.grid)).toBe(5);
-    // Since no valid words remain on the board, it transitions cleanly to proof_sheet
-    expect(stamped.state.status).toBe("proof_sheet");
+    // Slide to Par + 6 -> Bronze, still playable!
+    let s = overPar.state;
+    for (let i = 0; i < 5; i++) {
+      const next = applySlide(s, "row", 0, 1);
+      expect(next.moved).toBe(true);
+      s = next.state;
+    }
+    expect(s.slidesUsed).toBe(7);
+    expect(s.status).toBe("playing");
+    expect(computeGolfMedal(s.slidesUsed, s.parSlides)).toBe("bronze");
 
-    // Also test explicit finishProofSheet from final_stamp
-    const finished = finishProofSheet(s1);
+    // Explicit finishProofSheet still works anytime
+    const finished = finishProofSheet(s);
     expect(finished.status).toBe("proof_sheet");
   });
 
@@ -386,6 +390,20 @@ describe("Deterministic Daily Board Generator", () => {
     );
     expect(b1.scrambleMoves).toEqual(b2.scrambleMoves);
     expect(b1.inverseMoves.length).toBeLessThanOrEqual(b1.parSlides);
+
+    // Starts with 3–5 pre-locked Riveted anchor tiles matching the solution grid
+    const rivetedTiles = b1.grid.flat().filter((t) => t.riveted);
+    expect(rivetedTiles.length).toBeGreaterThanOrEqual(3);
+    expect(rivetedTiles.length).toBeLessThanOrEqual(5);
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 5; c++) {
+        const tile = b1.grid[r][c];
+        if (tile.riveted) {
+          expect(tile.locked).toBe(true);
+          expect(tile.letter).toBe(b1.solutionGrid[r][c]);
+        }
+      }
+    }
 
     // Exact letter multiset preservation
     const sortLetters = (letters: string[]) => [...letters].sort().join("");

@@ -9,6 +9,7 @@ export interface Tile {
   readonly id: string;
   readonly letter: string;
   readonly locked: boolean;
+  readonly riveted?: boolean;
   readonly intersections: number;
   readonly lockedAxes: readonly Axis[];
 }
@@ -16,6 +17,8 @@ export interface Tile {
 export type Grid = readonly (readonly Tile[])[];
 
 export type GameStatus = "playing" | "final_stamp" | "full_press" | "proof_sheet";
+
+export type GolfMedal = "gold" | "silver" | "bronze";
 
 export interface SlideMove {
   readonly axis: Axis;
@@ -88,6 +91,6 @@ export interface GeneratedBoard {
 }
 
 export const BOARD_SIZE = 5;
-export const DEFAULT_PAR_SLIDES = 25;
+export const DEFAULT_PAR_SLIDES = 15;
 export const FULL_PRESS_BONUS = 500;
 export const UNUSED_SLIDE_BONUS = 40;

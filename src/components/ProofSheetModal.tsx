@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import { Award, Check, Copy, RefreshCw, Sparkles, X } from "lucide-react";
-import { countLockedTiles, generateShareGrid, generateShareText } from "@/engine/engine";
+import {
+  computeGolfMedal,
+  countLockedTiles,
+  formatParDelta,
+  generateShareGrid,
+  generateShareText,
+} from "@/engine/engine";
 import type { GameState } from "@/engine/types";
 import { getClosestMilestone, getCurrentTier, type PressMetaStats } from "@/lib/mastery";
 
@@ -25,6 +31,23 @@ export function ProofSheetModal({
 
   const lockedCount = countLockedTiles(state.grid);
   const isFullPress = state.status === "full_press";
+  const medal = computeGolfMedal(state.slidesUsed, state.parSlides);
+  const parDelta = formatParDelta(state.slidesUsed, state.parSlides);
+  const medalMeta =
+    medal === "gold"
+      ? {
+          label: "Gold Stamp",
+          badgeClass: "bg-[#d49a3a]/20 text-[#7d5111] border-[#d49a3a]/50",
+        }
+      : medal === "silver"
+        ? {
+            label: "Silver Stamp",
+            badgeClass: "bg-[#8a8f98]/20 text-[#3e434b] border-[#8a8f98]/50",
+          }
+        : {
+            label: "Bronze Stamp",
+            badgeClass: "bg-[#b06b3b]/20 text-[#6e3d1c] border-[#b06b3b]/50",
+          };
   const shareGrid = generateShareGrid(state.grid);
   const shareText = generateShareText(state);
   const tier = getCurrentTier(metaStats);
@@ -74,10 +97,8 @@ export function ProofSheetModal({
 
   const remainingUnlocked = 25 - lockedCount;
   const diagnosticNote = isFullPress
-    ? `Full Press achieved with ${state.slidesRemaining} ${state.slidesRemaining === 1 ? "slide" : "slides"} to spare.`
-    : state.slidesRemaining === 0
-      ? `Slide budget exhausted with ${remainingUnlocked} unlocked ${remainingUnlocked === 1 ? "tile" : "tiles"}. Try holding off early locks in outer lanes to keep Skip-Wrap mobility open.`
-      : `Proof sheet printed early with ${remainingUnlocked} unlocked ${remainingUnlocked === 1 ? "tile" : "tiles"}.`;
+    ? `Full Press completed in ${state.slidesUsed} ${state.slidesUsed === 1 ? "slide" : "slides"} (${parDelta}) — ${medalMeta.label}!`
+    : `Proof sheet printed early with ${remainingUnlocked} unlocked ${remainingUnlocked === 1 ? "tile" : "tiles"}.`;
 
   return (
     <div
@@ -100,9 +121,19 @@ export function ProofSheetModal({
           <X className="h-4 w-4" />
         </button>
 
-        <p className="text-[11px] font-bold tracking-[0.18em] text-[#9e3b24] uppercase">
-          {isFullPress ? "Full Press Edition" : "Proof Sheet"}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="text-[11px] font-bold tracking-[0.18em] text-[#9e3b24] uppercase">
+            {isFullPress ? "Full Press Edition" : "Proof Sheet"}
+          </p>
+          {isFullPress && (
+            <span
+              data-testid="proof-medal"
+              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${medalMeta.badgeClass}`}
+            >
+              {medalMeta.label}
+            </span>
+          )}
+        </div>
         <h2 className="mt-0.5 font-serif text-2xl font-bold tracking-tight">
           {lockedCount}/25 Tiles Locked
         </h2>
@@ -118,10 +149,11 @@ export function ProofSheetModal({
           </div>
           <div className="rounded-xl border border-[#dfd3c2] bg-white/75 p-2">
             <div className="font-mono text-lg font-bold text-[#231e1a]">
-              {state.slidesRemaining}/{state.parSlides}
+              {state.slidesUsed}
+              <span className="text-xs font-normal text-[#766658]">/{state.parSlides}</span>
             </div>
             <div className="text-[10px] font-semibold tracking-wide text-[#766658] uppercase">
-              Slides Left
+              Slides (Par)
             </div>
           </div>
           <div className="rounded-xl border border-[#dfd3c2] bg-white/75 p-2">

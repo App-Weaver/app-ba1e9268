@@ -53,8 +53,8 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     );
     expect(overflow).toBeLessThanOrEqual(2);
 
-    const slidesBefore = Number(await page.getByTestId("slides-remaining").innerText());
-    expect(slidesBefore).toBe(25);
+    const slidesBefore = Number(await page.getByTestId("slides-used").innerText());
+    expect(slidesBefore).toBe(0);
 
     const row0Before = await getRowLetters(page, 0);
     const col0TailBefore = (await getColLetters(page, 0)).slice(1);
@@ -67,8 +67,8 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
       { dx: 68, dy: 24 },
     ]);
 
-    const slidesAfter = Number(await page.getByTestId("slides-remaining").innerText());
-    expect(slidesAfter).toBe(24);
+    const slidesAfter = Number(await page.getByTestId("slides-used").innerText());
+    expect(slidesAfter).toBe(1);
 
     const row0After = await getRowLetters(page, 0);
     expect(row0After).toBe("ANECR");
@@ -80,7 +80,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
   test("drag-back cancellation returns tile to origin and refunds the slide", async ({ page }) => {
     await page.goto("/?seed=test-fixed-board");
 
-    const slidesBefore = Number(await page.getByTestId("slides-remaining").innerText());
+    const slidesBefore = Number(await page.getByTestId("slides-used").innerText());
     const row1Before = await getRowLetters(page, 1);
 
     // Drag right 1 tile, then drag back to origin before releasing
@@ -89,7 +89,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
       { dx: 0, dy: 0 },
     ]);
 
-    const slidesAfter = Number(await page.getByTestId("slides-remaining").innerText());
+    const slidesAfter = Number(await page.getByTestId("slides-used").innerText());
     const row1After = await getRowLetters(page, 1);
 
     expect(slidesAfter).toBe(slidesBefore);
@@ -119,16 +119,17 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     }
   });
 
-  test("supports final_stamp grace period and renders a valid 5x5 emoji grid in Proof Sheet", async ({
+  test("awards Gold Stamp in Proof Sheet and renders a valid 5x5 emoji grid", async ({
     page,
   }) => {
     await page.goto("/?seed=test-near-finish");
 
-    // Row 4 is CRANE (unlocked), 20 tiles locked, 1 slide left.
-    // Stamp CRANE immediately -> triggers Full Press Proof Sheet!
+    // Row 4 is CRANE (unlocked), 20 tiles locked, Par 1.
+    // Stamp CRANE immediately (0 slides <= Par 1) -> triggers Full Press Gold Stamp Proof Sheet!
     await page.getByTestId("tile-4-0").click();
     await page.getByTestId("stamp-word-button").click();
 
+    await expect(page.getByTestId("proof-medal")).toContainText("Gold Stamp");
     const preview = page.getByTestId("share-preview");
     await expect(preview).toBeVisible();
 
@@ -146,7 +147,32 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     // 1-tap Play Again resets immediately into active gameplay
     await page.getByTestId("play-again-button").click();
     await expect(preview).not.toBeVisible();
-    await expect(page.getByTestId("slides-remaining")).toHaveText("25");
+    await expect(page.getByTestId("slides-used")).toHaveText("0");
+  });
+
+  test("starts standard puzzles with 3-5 Riveted anchor tiles and allows unlimited slides past Par", async ({
+    page,
+  }) => {
+    // 1. Standard seeded puzzle starts with 3-5 pre-locked Riveted anchor tiles
+    await page.addInitScript(() => {
+      window.localStorage.setItem("letterpress_lock_tutorial_seen_v1", "1");
+    });
+    await page.goto("/?seed=2026-12-14");
+    const rivetedCount = await page.locator('[data-riveted="true"]').count();
+    expect(rivetedCount).toBeGreaterThanOrEqual(3);
+    expect(rivetedCount).toBeLessThanOrEqual(5);
+
+    // 2. Golf Scoring: test-near-finish has Par 1; sliding 2 times keeps playing and updates medal to Silver
+    await page.goto("/?seed=test-near-finish");
+    await expect(page.getByTestId("golf-medal")).toHaveText("Gold");
+    await dragFromTile(page, page.getByTestId("tile-4-1"), [{ dx: 70, dy: 0 }]);
+    await expect(page.getByTestId("slides-used")).toHaveText("1");
+    await expect(page.getByTestId("golf-medal")).toHaveText("Gold");
+
+    // Slide past Par (slide #2 > Par 1) — never hits a wall!
+    await dragFromTile(page, page.getByTestId("tile-4-1"), [{ dx: 70, dy: 0 }]);
+    await expect(page.getByTestId("slides-used")).toHaveText("2");
+    await expect(page.getByTestId("golf-medal")).toHaveText("Silver");
   });
 
   test("Nudge button selects ready words and highlights a helpful slide lane", async ({ page }) => {

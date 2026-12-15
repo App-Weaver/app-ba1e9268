@@ -8,6 +8,7 @@ import {
   type GameState,
   type GameStatus,
   type GeneratedBoard,
+  type GolfMedal,
   type Grid,
   type HistorySnapshot,
   type StampedWordRecord,
@@ -37,20 +38,27 @@ function createSnapshot(state: GameState): HistorySnapshot {
   };
 }
 
+export function computeGolfMedal(slidesUsed: number, parSlides: number): GolfMedal {
+  if (slidesUsed <= parSlides) return "gold";
+  if (slidesUsed <= parSlides + 5) return "silver";
+  return "bronze";
+}
+
+export function formatParDelta(slidesUsed: number, parSlides: number): string {
+  const diff = slidesUsed - parSlides;
+  if (diff < 0) return `${Math.abs(diff)} Under Par`;
+  if (diff === 0) return "Even Par";
+  return `Par +${diff}`;
+}
+
 export function createGameState(
   board: GeneratedBoard,
   mode: "daily" | "practice" = "daily",
 ): GameState {
   const validWords = findValidWords(board.grid);
   const lockedCount = countLockedTiles(board.grid);
-  const status =
-    lockedCount === BOARD_SIZE * BOARD_SIZE
-      ? "full_press"
-      : board.parSlides <= 0
-        ? validWords.length > 0
-          ? "final_stamp"
-          : "proof_sheet"
-        : "playing";
+  const status: GameStatus =
+    lockedCount === BOARD_SIZE * BOARD_SIZE ? "full_press" : "playing";
 
   return {
     seed: board.seed,
@@ -82,7 +90,8 @@ export function applySlide(
   index: number,
   delta: number,
 ): SlideActionResult {
-  if (state.status !== "playing" || state.slidesRemaining <= 0) {
+  // Golf Scoring (Par): players may slide as much as they want while playing—never hit a hard wall!
+  if (state.status !== "playing") {
     return { state, moved: false };
   }
 
@@ -91,14 +100,9 @@ export function applySlide(
     return { state, moved: false };
   }
 
-  const nextSlidesRemaining = state.slidesRemaining - 1;
+  const nextSlidesUsed = state.slidesUsed + 1;
+  const nextSlidesRemaining = Math.max(0, state.parSlides - nextSlidesUsed);
   const nextValidWords = findValidWords(wrapped.grid);
-  const nextStatus =
-    nextSlidesRemaining === 0
-      ? nextValidWords.length > 0
-        ? "final_stamp"
-        : "proof_sheet"
-      : "playing";
 
   return {
     moved: true,
@@ -106,8 +110,8 @@ export function applySlide(
       ...state,
       grid: wrapped.grid,
       slidesRemaining: nextSlidesRemaining,
-      slidesUsed: state.slidesUsed + 1,
-      status: nextStatus,
+      slidesUsed: nextSlidesUsed,
+      status: "playing",
       validWords: nextValidWords,
       history: [...state.history, createSnapshot(state)],
     },
@@ -165,31 +169,23 @@ export function stampWord(
   const lockedCount = countLockedTiles(nextGrid);
   const nextValidWords = findValidWords(nextGrid);
 
-  // Reward players with +1 bonus slide for stamping a 5-letter word or brass cross-lock while playing
-  const earnsBonusSlide =
-    state.status === "playing" &&
-    lockedCount < BOARD_SIZE * BOARD_SIZE &&
-    (validWord.word.length >= 5 || validWord.multiplier >= 2);
-
   const record: StampedWordRecord = {
     word: validWord.word,
     axis: validWord.axis,
     coords: validWord.coords,
     multiplier: validWord.multiplier,
     points: validWord.totalPoints,
-    bonusSlideAwarded: earnsBonusSlide,
   };
 
   let nextStatus: GameStatus = state.status;
   let fullPressBonus = state.fullPressBonus;
   let unusedSlidesBonus = state.unusedSlidesBonus;
   let nextScore = state.score + validWord.totalPoints;
-  const nextSlidesRemaining = earnsBonusSlide ? state.slidesRemaining + 1 : state.slidesRemaining;
 
   if (lockedCount === BOARD_SIZE * BOARD_SIZE) {
     nextStatus = "full_press";
     fullPressBonus = FULL_PRESS_BONUS;
-    unusedSlidesBonus = state.slidesRemaining * UNUSED_SLIDE_BONUS;
+    unusedSlidesBonus = Math.max(0, state.parSlides - state.slidesUsed) * UNUSED_SLIDE_BONUS;
     nextScore += fullPressBonus + unusedSlidesBonus;
   } else if (state.status === "final_stamp" && nextValidWords.length === 0) {
     nextStatus = "proof_sheet";
@@ -202,7 +198,6 @@ export function stampWord(
       ...state,
       grid: nextGrid,
       score: nextScore,
-      slidesRemaining: nextSlidesRemaining,
       status: nextStatus,
       validWords: nextValidWords,
       stampedWords: [...state.stampedWords, record],
@@ -265,10 +260,13 @@ export function generateShareGrid(grid: Grid): string {
 export function generateShareText(state: GameState): string {
   const locked = countLockedTiles(state.grid);
   const label = state.mode === "daily" ? `Daily Press ${state.seed}` : `Practice #${state.seed}`;
+  const medal = computeGolfMedal(state.slidesUsed, state.parSlides);
+  const medalLabel =
+    medal === "gold" ? "Gold Stamp" : medal === "silver" ? "Silver Stamp" : "Bronze Stamp";
   const headline =
     state.status === "full_press"
-      ? `Letterpress Lock — ${label} (Full Press!)`
+      ? `Letterpress Lock — ${label} (${medalLabel}!)`
       : `Letterpress Lock — ${label}`;
-  const stats = `${locked}/25 locked • ${state.slidesRemaining}/${state.parSlides} slides left • ${state.score} pts`;
+  const stats = `${locked}/25 locked • ${state.slidesUsed} slides (Par ${state.parSlides}) • ${state.score} pts`;
   return `${headline}\n${stats}\n\n${generateShareGrid(state.grid)}`;
 }

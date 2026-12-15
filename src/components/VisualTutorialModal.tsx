@@ -102,8 +102,9 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
             </div>
 
             <p className="text-xs leading-relaxed text-[#5e5145]">
-              Drag any row or column. Unlocked metal tiles wrap around edges and glide{" "}
-              <strong className="text-[#231e1a]">underneath</strong> dark locked tiles.
+              Every board starts with 3–5 pre-locked <strong className="text-[#231e1a]">Riveted</strong>{" "}
+              anchor tiles. Drag any row or column—unlocked tiles wrap around edges and glide{" "}
+              <strong className="text-[#231e1a]">underneath</strong> locked pins.
             </p>
           </div>
         )}
@@ -208,7 +209,7 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
               <div className="mt-2.5 flex items-center justify-center gap-3 text-[11px] text-[#e5dac9]">
                 <span className="inline-flex items-center gap-1">
                   <Sparkles className="h-3 w-3 text-[#d49a3a]" />
-                  Brass Cross = 2×–3× + 1 slide
+                  Golf Par: Gold · Silver · Bronze Stamp
                 </span>
               </div>
             </div>
@@ -226,8 +227,10 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
             </div>
 
             <p className="text-xs leading-relaxed text-[#5e5145]">
-              Lock all 25 tiles for a <strong className="text-[#231e1a]">Full Press</strong>!
-              Stuck? Tap <strong className="text-[#231e1a]">Nudge</strong> anytime for a lane hint.
+              Slide as much as you need—finish under Par for a{" "}
+              <strong className="text-[#231e1a]">Gold Stamp</strong>, within Par+5 for{" "}
+              <strong className="text-[#231e1a]">Silver</strong>, or complete anytime for{" "}
+              <strong className="text-[#231e1a]">Bronze</strong>!
             </p>
           </div>
         )}

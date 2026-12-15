@@ -5,6 +5,8 @@ import type { GameStatus, ValidWord } from "@/engine/types";
 
 interface StampBarProps {
   status: GameStatus;
+  slidesUsed: number;
+  parSlides: number;
   selectedWord: ValidWord | null;
   selectedLetters: string;
   validWordsCount: number;
@@ -25,6 +27,8 @@ interface StampBarProps {
 
 export function StampBar({
   status,
+  slidesUsed,
+  parSlides,
   selectedWord,
   selectedLetters,
   validWordsCount,
@@ -43,7 +47,7 @@ export function StampBar({
   onOpenProofSheet,
 }: StampBarProps) {
   const isComplete = status === "full_press" || status === "proof_sheet";
-  const isFinalStamp = status === "final_stamp";
+  const showEarlyPrint = status === "final_stamp" || slidesUsed >= parSlides;
 
   return (
     <section className="flex w-full flex-col gap-2">
@@ -100,12 +104,6 @@ export function StampBar({
                       {selectedWord.multiplier}×
                     </span>
                   )}
-                  {(selectedWord.word.length >= 5 || selectedWord.multiplier >= 2) &&
-                    status === "playing" && (
-                      <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold">
-                        +1 slide
-                      </span>
-                    )}
                   <span className="font-mono text-xs opacity-90">+{selectedWord.totalPoints}</span>
                 </span>
               ) : selectedLetters.length > 0 ? (
@@ -121,7 +119,7 @@ export function StampBar({
               )}
             </button>
 
-            {isFinalStamp && (
+            {showEarlyPrint && (
               <button
                 type="button"
                 data-testid="finish-proof-sheet"
@@ -129,11 +127,11 @@ export function StampBar({
                 className="flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#231e1a] px-3.5 text-xs font-bold text-[#f4ede2] shadow-sm transition hover:bg-[#352e28] active:scale-[0.98]"
               >
                 <Printer className="h-4 w-4 text-[#d49a3a]" />
-                <span>Print Proof Sheet</span>
+                <span>Print</span>
               </button>
             )}
 
-            {selectedLetters.length > 0 && !isFinalStamp && (
+            {selectedLetters.length > 0 && !showEarlyPrint && (
               <button
                 type="button"
                 onClick={onClearSelection}

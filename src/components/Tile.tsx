@@ -35,6 +35,7 @@ export function Tile({
   onPointerCancel,
 }: TileProps) {
   const isBrass = tile.locked && tile.intersections > 0;
+  const isRiveted = Boolean(tile.riveted);
   const isSlidingTile = isDraggingLane && !tile.locked;
 
   // Unlocked tiles glide UNDERNEATH pinned locked tiles during Skip-Wrap drag
@@ -71,9 +72,10 @@ export function Tile({
       type="button"
       data-testid={`tile-${r}-${c}`}
       data-locked={tile.locked ? "true" : "false"}
+      data-riveted={isRiveted ? "true" : "false"}
       data-valid-word-hint={isValidHint ? "true" : "false"}
       data-selected={isSelected ? "true" : "false"}
-      aria-label={`Row ${r + 1} column ${c + 1}, letter ${tile.letter}${tile.locked ? ", locked" : ""}${isValidHint ? ", part of valid word" : ""}`}
+      aria-label={`Row ${r + 1} column ${c + 1}, letter ${tile.letter}${isRiveted ? ", riveted anchor" : tile.locked ? ", locked" : ""}${isValidHint ? ", part of valid word" : ""}`}
       onPointerDown={(e) => onPointerDown(r, c, e)}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -99,8 +101,20 @@ export function Tile({
         />
       )}
 
+      {/* Four corner rivets on pre-locked Riveted anchor tiles */}
+      {isRiveted && (
+        <>
+          <span aria-hidden="true" className="absolute top-1 left-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
+          <span aria-hidden="true" className="absolute top-1 right-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
+          <span aria-hidden="true" className="absolute bottom-1 left-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
+          {!isBrass && (
+            <span aria-hidden="true" className="absolute right-1 bottom-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
+          )}
+        </>
+      )}
+
       {/* Flush lock notch on standard locked tiles */}
-      {tile.locked && !isBrass && (
+      {tile.locked && !isBrass && !isRiveted && (
         <span
           aria-hidden="true"
           className="absolute right-1 bottom-1 h-1.5 w-1.5 rounded-full bg-[#6d6258]"
