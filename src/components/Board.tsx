@@ -112,16 +112,16 @@ export function Board({
     <div
       ref={boardRef}
       data-testid="letterpress-board"
-      className={`relative mx-auto aspect-square w-full max-w-[min(312px,38dvh)] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-2 shadow-[0_10px_24px_rgba(35,30,26,0.24),inset_0_2px_8px_rgba(0,0,0,0.65)] ${shakeClass}`}
+      className={`relative mx-auto aspect-square w-full max-w-[min(312px,38dvh)] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-2 shadow-[0_10px_24px_rgba(35,30,26,0.24),inset_0_2px_8px_rgba(0,0,0,0.65)] lg:max-w-[min(450px,54dvh)] lg:rounded-3xl lg:p-3 ${shakeClass}`}
     >
       {/* Decorative cast-iron corner rivets */}
-      <span aria-hidden="true" className="absolute top-1.5 left-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />
-      <span aria-hidden="true" className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />
-      <span aria-hidden="true" className="absolute bottom-1.5 left-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />
-      <span aria-hidden="true" className="absolute right-1.5 bottom-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f]" />
+      <span aria-hidden="true" className="absolute top-1.5 left-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f] lg:top-2 lg:left-2" />
+      <span aria-hidden="true" className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f] lg:top-2 lg:right-2" />
+      <span aria-hidden="true" className="absolute bottom-1.5 left-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f] lg:bottom-2 lg:left-2" />
+      <span aria-hidden="true" className="absolute right-1.5 bottom-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f] lg:right-2 lg:bottom-2" />
 
       {/* 5x5 recessed metal frame */}
-      <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-1.5 overflow-hidden rounded-xl bg-[#181411] p-1.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
+      <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-1.5 overflow-hidden rounded-xl bg-[#181411] p-1.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] lg:gap-2 lg:rounded-2xl lg:p-2">
         {/* Diegetic brass lane highlight when Nudge is active */}
         {nudgeHint && (
           <div

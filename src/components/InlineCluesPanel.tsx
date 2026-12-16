@@ -61,13 +61,13 @@ export function InlineCluesPanel({ state, onExpandModal }: InlineCluesPanelProps
     <section
       aria-label="Word definitions"
       data-testid="inline-clues-panel"
-      className="my-1 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs"
+      className="order-4 my-1 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs lg:order-none lg:my-0 lg:rounded-2xl lg:shadow-xs"
     >
       {/* Compact Header & Direction Tabs */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e8dece] px-2.5 py-1">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e8dece] px-2.5 py-1 lg:px-4 lg:py-2.5">
         <div className="flex items-center gap-1.5">
-          <BookText className="h-3.5 w-3.5 text-[#9e3b24]" />
-          <span className="text-[11px] font-bold tracking-wider text-[#231e1a] uppercase">
+          <BookText className="h-3.5 w-3.5 text-[#9e3b24] lg:h-4 lg:w-4" />
+          <span className="text-[11px] font-bold tracking-wider text-[#231e1a] uppercase lg:text-xs">
             Definitions
           </span>
         </div>
@@ -76,7 +76,7 @@ export function InlineCluesPanel({ state, onExpandModal }: InlineCluesPanelProps
           <div
             role="tablist"
             aria-label="Filter definitions"
-            className="flex items-center rounded-lg bg-[#efe6d8] p-0.5 text-[10px] font-bold"
+            className="flex items-center rounded-lg bg-[#efe6d8] p-0.5 text-[10px] font-bold lg:text-[11px]"
           >
             {(
               [
@@ -92,7 +92,7 @@ export function InlineCluesPanel({ state, onExpandModal }: InlineCluesPanelProps
                 aria-selected={filter === tab.id}
                 data-testid={`inline-clues-tab-${tab.id}`}
                 onClick={() => setFilter(tab.id)}
-                className={`rounded-md px-1.5 py-0.5 transition active:scale-95 ${
+                className={`rounded-md px-1.5 py-0.5 transition active:scale-95 lg:px-2 lg:py-1 ${
                   filter === tab.id
                     ? "bg-[#231e1a] text-[#f4ede2]"
                     : "text-[#6d5f52] hover:text-[#231e1a]"
@@ -108,15 +108,15 @@ export function InlineCluesPanel({ state, onExpandModal }: InlineCluesPanelProps
             onClick={onExpandModal}
             aria-label="Expand definitions sheet"
             title="Expand definitions"
-            className="flex h-6 w-6 items-center justify-center rounded-md text-[#6e6053] transition hover:bg-[#ece2d2] active:scale-95"
+            className="flex h-6 w-6 items-center justify-center rounded-md text-[#6e6053] transition hover:bg-[#ece2d2] active:scale-95 lg:h-7 lg:w-7"
           >
-            <Maximize2 className="h-3 w-3" />
+            <Maximize2 className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
           </button>
         </div>
       </div>
 
       {/* Scrollable Definitions List */}
-      <ul className="min-h-0 flex-1 divide-y divide-[#ede4d6] overflow-y-auto overscroll-contain px-2.5 py-1">
+      <ul className="min-h-0 flex-1 divide-y divide-[#ede4d6] overflow-y-auto overscroll-contain px-2.5 py-1 lg:px-4 lg:py-2">
         {visibleClues.map((clue) => {
           const key = `${clue.direction}-${clue.index}`;
           const showWord = isComplete || revealedKeys.has(key);
@@ -126,12 +126,12 @@ export function InlineCluesPanel({ state, onExpandModal }: InlineCluesPanelProps
             <li
               key={key}
               data-testid={`inline-clue-${key}`}
-              className="flex items-center justify-between gap-2 py-1.5 text-xs"
+              className="flex items-center justify-between gap-2 py-1.5 text-xs lg:py-2"
             >
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-snug">
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-snug lg:gap-x-2">
                   <span
-                    className={`shrink-0 rounded px-1 py-0.2 font-mono text-[10px] font-bold ${
+                    className={`shrink-0 rounded px-1 py-0.2 font-mono text-[10px] font-bold lg:px-1.5 lg:text-[11px] ${
                       isAcross
                         ? "bg-[#9e3b24]/12 text-[#9e3b24]"
                         : "bg-[#b87b22]/15 text-[#7d5111]"
@@ -140,10 +140,10 @@ export function InlineCluesPanel({ state, onExpandModal }: InlineCluesPanelProps
                     {clue.index}
                     {isAcross ? "A" : "D"}
                   </span>
-                  <span className="shrink-0 font-mono text-[10px] font-bold tracking-widest text-[#5e5145]">
+                  <span className="shrink-0 font-mono text-[10px] font-bold tracking-widest text-[#5e5145] lg:text-xs">
                     {showWord ? clue.word : formatProgressMask(clue)}
                   </span>
-                  <span className="text-[11px] text-[#3a3027]">{clue.definition}</span>
+                  <span className="text-[11px] text-[#3a3027] lg:text-[13px]">{clue.definition}</span>
                 </div>
               </div>
 
@@ -153,9 +153,9 @@ export function InlineCluesPanel({ state, onExpandModal }: InlineCluesPanelProps
                   data-testid={`inline-clue-peek-${key}`}
                   onClick={() => toggleReveal(key)}
                   aria-label={showWord ? `Hide ${key} answer` : `Reveal ${key} answer`}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#e3d7c6] bg-white/80 text-[#6e6053] transition hover:bg-[#efe6d8] active:scale-95"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#e3d7c6] bg-white/80 text-[#6e6053] transition hover:bg-[#efe6d8] active:scale-95 lg:h-7 lg:w-7"
                 >
-                  {showWord ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                  {showWord ? <EyeOff className="h-3 w-3 lg:h-3.5 lg:w-3.5" /> : <Eye className="h-3 w-3 lg:h-3.5 lg:w-3.5" />}
                 </button>
               )}
             </li>

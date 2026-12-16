@@ -50,7 +50,7 @@ export function StampBar({
   const showEarlyPrint = status === "final_stamp" || slidesUsed >= parSlides;
 
   return (
-    <section className="flex w-full shrink-0 flex-col gap-1.5">
+    <section className="order-5 flex w-full shrink-0 flex-col gap-1.5 lg:order-none lg:gap-2">
       {/* Compact inline feedback or AI tip banner */}
       {(feedbackText || aiTip) && (
         <div

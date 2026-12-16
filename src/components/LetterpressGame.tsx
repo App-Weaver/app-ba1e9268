@@ -519,8 +519,58 @@ export function LetterpressGame({
 
   const isArchiveActive = state.mode === "daily" && state.seed !== todaySeed;
 
+  // Desktop keyboard shortcuts (Enter = Stamp, Ctrl/Cmd+Z = Undo, Esc = Clear, H = Nudge)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (showProofSheet || showArchive || showClues || showTutorial || replayActive) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        if (state.history.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === "Enter" && selectedWord) {
+        e.preventDefault();
+        handleStamp();
+      } else if (e.key === "Escape" && selectedCoords.length > 0) {
+        e.preventDefault();
+        setSelectedCoords([]);
+      } else if (e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        handleNudge();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    showProofSheet,
+    showArchive,
+    showClues,
+    showTutorial,
+    replayActive,
+    state.history.length,
+    selectedWord,
+    selectedCoords.length,
+    handleUndo,
+    handleStamp,
+    handleNudge,
+  ]);
+
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-md flex-col gap-1.5 overflow-hidden overscroll-none px-3.5 py-2 sm:py-3">
+    <main className="mx-auto flex h-dvh w-full max-w-md flex-col gap-1.5 overflow-hidden overscroll-none px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:py-3 lg:max-w-5xl lg:gap-4 lg:px-8 lg:py-5">
       <Header
         muted={audio.muted}
         onToggleMute={audio.toggleMute}
@@ -528,251 +578,327 @@ export function LetterpressGame({
         user={user}
       />
 
-      {/* Unified Mode + Practice Difficulty Controls */}
-      {!replayActive && (
-        <div className="flex shrink-0 flex-col gap-1">
-          <div
-            role="tablist"
-            aria-label="Puzzle mode switcher"
-            className="grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#efe6d8] p-0.5"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={state.mode === "daily" && !isArchiveActive}
-              data-testid="mode-daily"
-              onClick={() => handleSwitchMode("daily")}
-              className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] ${
-                state.mode === "daily" && !isArchiveActive
-                  ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
-                  : "text-[#5e5145] hover:bg-[#e5dac9]"
-              }`}
-            >
-              <Sun className="h-3 w-3" />
-              <span>Daily</span>
-            </button>
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(350px,420px)] lg:gap-6">
+        {/* Left Column on Desktop (flattens via display:contents on mobile) */}
+        <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:justify-between lg:gap-3">
+          {/* Unified Mode + Practice Difficulty Controls */}
+          {!replayActive && (
+            <div className="order-1 flex shrink-0 flex-col gap-1 lg:order-none lg:gap-1.5">
+              <div
+                role="tablist"
+                aria-label="Puzzle mode switcher"
+                className="grid grid-cols-3 gap-1 rounded-xl border border-[#dfd3c2] bg-[#efe6d8] p-0.5 lg:p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={state.mode === "daily" && !isArchiveActive}
+                  data-testid="mode-daily"
+                  onClick={() => handleSwitchMode("daily")}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] lg:py-1.5 lg:text-xs ${
+                    state.mode === "daily" && !isArchiveActive
+                      ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                      : "text-[#5e5145] hover:bg-[#e5dac9]"
+                  }`}
+                >
+                  <Sun className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
+                  <span>Daily</span>
+                </button>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={state.mode === "practice"}
-              data-testid="mode-practice"
-              onClick={() => handleSwitchMode("practice")}
-              className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] ${
-                state.mode === "practice"
-                  ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
-                  : "text-[#5e5145] hover:bg-[#e5dac9]"
-              }`}
-            >
-              <Shuffle className="h-3 w-3" />
-              <span>Practice</span>
-            </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={state.mode === "practice"}
+                  data-testid="mode-practice"
+                  onClick={() => handleSwitchMode("practice")}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] lg:py-1.5 lg:text-xs ${
+                    state.mode === "practice"
+                      ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                      : "text-[#5e5145] hover:bg-[#e5dac9]"
+                  }`}
+                >
+                  <Shuffle className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
+                  <span>Practice</span>
+                </button>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isArchiveActive}
-              data-testid="mode-archive"
-              onClick={() => handleSwitchMode("archive")}
-              className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] ${
-                isArchiveActive
-                  ? "bg-[#9e3b24] text-white shadow-2xs"
-                  : "text-[#5e5145] hover:bg-[#e5dac9]"
-              }`}
-            >
-              <Calendar className="h-3 w-3" />
-              <span className="truncate">{isArchiveActive ? state.seed.slice(5) : "Archive"}</span>
-            </button>
-          </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isArchiveActive}
+                  data-testid="mode-archive"
+                  onClick={() => handleSwitchMode("archive")}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] lg:py-1.5 lg:text-xs ${
+                    isArchiveActive
+                      ? "bg-[#9e3b24] text-white shadow-2xs"
+                      : "text-[#5e5145] hover:bg-[#e5dac9]"
+                  }`}
+                >
+                  <Calendar className="h-3 w-3 lg:h-3.5 lg:w-3.5" />
+                  <span className="truncate">{isArchiveActive ? state.seed.slice(5) : "Archive"}</span>
+                </button>
+              </div>
 
-          {state.mode === "practice" && (
-            <div
-              aria-label="Practice difficulty presets"
-              className="grid grid-cols-3 gap-1"
-            >
-              {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
-                const preset = DIFFICULTY_PRESETS[tierId];
-                const active = (state.difficulty ?? practiceDifficulty) === tierId;
-                return (
-                  <button
-                    key={tierId}
-                    type="button"
-                    data-testid={`difficulty-${tierId}`}
-                    onClick={() => startPracticeBoard(tierId)}
-                    className={`rounded-lg border py-0.5 text-[10px] font-bold transition active:scale-[0.98] ${
-                      active
-                        ? "border-[#231e1a] bg-[#231e1a] text-[#f4ede2]"
-                        : "border-[#dfd3c2] bg-[#faf5ec] text-[#5e5145] hover:bg-[#ece2d2]"
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
+              {state.mode === "practice" && (
+                <div
+                  aria-label="Practice difficulty presets"
+                  className="grid grid-cols-3 gap-1"
+                >
+                  {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
+                    const preset = DIFFICULTY_PRESETS[tierId];
+                    const active = (state.difficulty ?? practiceDifficulty) === tierId;
+                    return (
+                      <button
+                        key={tierId}
+                        type="button"
+                        data-testid={`difficulty-${tierId}`}
+                        onClick={() => startPracticeBoard(tierId)}
+                        className={`rounded-lg border py-0.5 text-[10px] font-bold transition active:scale-[0.98] lg:py-1 lg:text-[11px] ${
+                          active
+                            ? "border-[#231e1a] bg-[#231e1a] text-[#f4ede2]"
+                            : "border-[#dfd3c2] bg-[#faf5ec] text-[#5e5145] hover:bg-[#ece2d2]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* Sleek Single-Line Status Strip */}
-      <section
-        aria-label="Puzzle status"
-        className="flex shrink-0 items-center justify-between rounded-lg bg-[#f3eadc]/80 px-2.5 py-1 text-xs"
-      >
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono font-bold text-[#231e1a]">
-            <span data-testid="slides-used">{state.slidesUsed}</span>
-            <span className="font-normal text-[#7c6d5f]">/{state.parSlides}</span>
-          </span>
-          <span
-            data-testid="golf-medal"
-            className={`rounded px-1.5 py-0.2 text-[9px] font-bold uppercase ${liveMedalClass}`}
+          {/* Sleek Single-Line Status Strip */}
+          <section
+            aria-label="Puzzle status"
+            className="order-2 flex shrink-0 items-center justify-between rounded-lg bg-[#f3eadc]/80 px-2.5 py-1 text-xs lg:order-none lg:rounded-xl lg:border lg:border-[#e3d7c6] lg:px-4 lg:py-2 lg:text-sm"
           >
-            {liveMedalLabel}
-          </span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono font-bold text-[#231e1a]">
+                <span data-testid="slides-used">{state.slidesUsed}</span>
+                <span className="font-normal text-[#7c6d5f]">/{state.parSlides}</span>
+              </span>
+              <span
+                data-testid="golf-medal"
+                className={`rounded px-1.5 py-0.2 text-[9px] font-bold uppercase lg:text-[10px] ${liveMedalClass}`}
+              >
+                {liveMedalLabel}
+              </span>
+            </div>
+
+            <span className="font-mono font-bold text-[#231e1a]">
+              {lockedCount}
+              <span className="font-normal text-[#7c6d5f]">/25 locked</span>
+            </span>
+
+            <div className="flex items-center gap-2">
+              <span className="hidden rounded-md bg-[#ebe2d5] px-2 py-0.5 text-[11px] font-semibold text-[#5e5145] lg:inline">
+                {currentTier.title}
+              </span>
+              <span className="font-mono font-bold text-[#231e1a]" title={currentTier.title}>
+                {state.score}
+                <span className="ml-0.5 text-[10px] font-semibold text-[#7c6d5f] lg:text-xs">pts</span>
+              </span>
+            </div>
+          </section>
+
+          {/* Center 5x5 Cast-Iron Letterpress Frame */}
+          <div className="order-3 flex shrink-0 items-center justify-center py-0.5 lg:order-none lg:min-h-0 lg:flex-1 lg:py-1">
+            <Board
+              boardRef={boardRef}
+              grid={replayActive ? replayGrid : state.grid}
+              validWords={replayActive ? [] : state.validWords}
+              selectedCoords={replayActive ? [] : selectedCoords}
+              recentlyStampedKeys={replayActive ? new Set() : recentlyStampedKeys}
+              dragState={dragState}
+              nudgeHint={replayActive ? replayHighlight : nudgeHint}
+              shakeLevel={shakeLevel}
+              bursts={bursts}
+              onTilePointerDown={handleTilePointerDown}
+              onTilePointerMove={handleTilePointerMove}
+              onTilePointerUp={handleTilePointerUp}
+              onTilePointerCancel={handleTilePointerCancel}
+            />
+          </div>
+
+          {/* Lower Thumb-Zone: Solution Replay Bar OR Stamp Bar */}
+          {replayActive ? (
+            <section
+              data-testid="replay-controls"
+              aria-label="Solution replay controls"
+              className="animate-notice-in order-5 flex w-full flex-col gap-2 rounded-2xl border border-[#d6c9b8] bg-[#faf5ec] p-3 shadow-xs lg:order-none"
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[#9e3b24]">
+                  Solution Replay ({replayStep}/{state.inverseMoves.length})
+                </span>
+                <span className="font-mono text-[11px] text-[#5e5145]">
+                  {replayStep >= state.inverseMoves.length
+                    ? `Aligned in ${state.inverseMoves.length} slides!`
+                    : (() => {
+                        const m = state.inverseMoves[replayStep];
+                        const lane = m.axis === "row" ? `Row ${m.index + 1}` : `Col ${m.index + 1}`;
+                        const arrow =
+                          m.axis === "row" ? (m.delta > 0 ? "→" : "←") : m.delta > 0 ? "↓" : "↑";
+                        return `Next: ${lane} ${arrow} ${Math.abs(m.delta)}`;
+                      })()}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="replay-prev-button"
+                  onClick={() => {
+                    setReplayPlaying(false);
+                    setReplayStep((s) => Math.max(0, s - 1));
+                  }}
+                  disabled={replayStep === 0}
+                  className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-white px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  <span>Prev</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="replay-play-toggle"
+                  onClick={() => {
+                    if (replayStep >= state.inverseMoves.length) {
+                      setReplayStep(0);
+                      setReplayPlaying(true);
+                    } else {
+                      setReplayPlaying((p) => !p);
+                    }
+                  }}
+                  className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#9e3b24] px-2 text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-95"
+                >
+                  {replayPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  <span>{replayPlaying ? "Pause" : replayStep >= state.inverseMoves.length ? "Again" : "Play"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="replay-next-button"
+                  onClick={() => {
+                    setReplayPlaying(false);
+                    setReplayStep((s) => Math.min(state.inverseMoves.length, s + 1));
+                    audio.playDetentTick();
+                  }}
+                  disabled={replayStep >= state.inverseMoves.length}
+                  className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-white px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="replay-close-button"
+                  onClick={handleCloseReplay}
+                  className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#231e1a] px-2 text-xs font-bold text-[#f4ede2] transition hover:bg-[#352e28] active:scale-95"
+                >
+                  <Printer className="h-3.5 w-3.5 text-[#d49a3a]" />
+                  <span>Proof</span>
+                </button>
+              </div>
+            </section>
+          ) : (
+            <StampBar
+              status={state.status}
+              slidesUsed={state.slidesUsed}
+              parSlides={state.parSlides}
+              selectedWord={selectedWord}
+              selectedLetters={selectedLetters}
+              validWordsCount={state.validWords.length}
+              canUndo={state.history.length > 0}
+              feedbackText={feedbackText}
+              aiTip={aiTip}
+              aiLoading={aiLoading}
+              onStamp={handleStamp}
+              onClearSelection={() => setSelectedCoords([])}
+              onUndo={handleUndo}
+              onCycleWord={handleCycleWord}
+              onFinishProofSheet={handleFinishProofSheet}
+              onNudge={handleNudge}
+              onRequestAiTip={() => void handleRequestAiTip()}
+              onNewPractice={() => startPracticeBoard()}
+              onOpenProofSheet={() => setShowProofSheet(true)}
+            />
+          )}
         </div>
 
-        <span className="font-mono font-bold text-[#231e1a]">
-          {lockedCount}
-          <span className="font-normal text-[#7c6d5f]">/25 locked</span>
-        </span>
-
-        <span className="font-mono font-bold text-[#231e1a]" title={currentTier.title}>
-          {state.score}
-          <span className="ml-0.5 text-[10px] font-semibold text-[#7c6d5f]">pts</span>
-        </span>
-      </section>
-
-      {/* Center 5x5 Cast-Iron Letterpress Frame */}
-      <div className="flex shrink-0 items-center justify-center py-0.5">
-        <Board
-          boardRef={boardRef}
-          grid={replayActive ? replayGrid : state.grid}
-          validWords={replayActive ? [] : state.validWords}
-          selectedCoords={replayActive ? [] : selectedCoords}
-          recentlyStampedKeys={replayActive ? new Set() : recentlyStampedKeys}
-          dragState={dragState}
-          nudgeHint={replayActive ? replayHighlight : nudgeHint}
-          shakeLevel={shakeLevel}
-          bursts={bursts}
-          onTilePointerDown={handleTilePointerDown}
-          onTilePointerMove={handleTilePointerMove}
-          onTilePointerUp={handleTilePointerUp}
-          onTilePointerCancel={handleTilePointerCancel}
-        />
-      </div>
-
-      {/* Inline Crossword Definitions directly under the puzzle */}
-      <InlineCluesPanel
-        key={state.seed}
-        state={state}
-        onExpandModal={() => setShowClues(true)}
-      />
-
-      {/* Lower Thumb-Zone: Solution Replay Bar OR Stamp Bar */}
-      {replayActive ? (
-        <section
-          data-testid="replay-controls"
-          aria-label="Solution replay controls"
-          className="animate-notice-in flex w-full flex-col gap-2 rounded-2xl border border-[#d6c9b8] bg-[#faf5ec] p-3 shadow-xs"
+        {/* Right Column on Desktop: Full-height Definitions + Stamped Words & Shortcuts */}
+        <aside
+          aria-label="Puzzle definitions and press log"
+          data-testid="desktop-side-panel"
+          className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3"
         >
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-[#9e3b24]">
-              Solution Replay ({replayStep}/{state.inverseMoves.length})
-            </span>
-            <span className="font-mono text-[11px] text-[#5e5145]">
-              {replayStep >= state.inverseMoves.length
-                ? `Aligned in ${state.inverseMoves.length} slides!`
-                : (() => {
-                    const m = state.inverseMoves[replayStep];
-                    const lane = m.axis === "row" ? `Row ${m.index + 1}` : `Col ${m.index + 1}`;
-                    const arrow =
-                      m.axis === "row" ? (m.delta > 0 ? "→" : "←") : m.delta > 0 ? "↓" : "↑";
-                    return `Next: ${lane} ${arrow} ${Math.abs(m.delta)}`;
-                  })()}
-            </span>
-          </div>
-          <div className="grid grid-cols-4 gap-1.5">
-            <button
-              type="button"
-              data-testid="replay-prev-button"
-              onClick={() => {
-                setReplayPlaying(false);
-                setReplayStep((s) => Math.max(0, s - 1));
-              }}
-              disabled={replayStep === 0}
-              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-white px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Prev</span>
-            </button>
+          <InlineCluesPanel
+            key={state.seed}
+            state={state}
+            onExpandModal={() => setShowClues(true)}
+          />
 
-            <button
-              type="button"
-              data-testid="replay-play-toggle"
-              onClick={() => {
-                if (replayStep >= state.inverseMoves.length) {
-                  setReplayStep(0);
-                  setReplayPlaying(true);
-                } else {
-                  setReplayPlaying((p) => !p);
-                }
-              }}
-              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#9e3b24] px-2 text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-95"
-            >
-              {replayPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              <span>{replayPlaying ? "Pause" : replayStep >= state.inverseMoves.length ? "Again" : "Play"}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="replay-next-button"
-              onClick={() => {
-                setReplayPlaying(false);
-                setReplayStep((s) => Math.min(state.inverseMoves.length, s + 1));
-                audio.playDetentTick();
-              }}
-              disabled={replayStep >= state.inverseMoves.length}
-              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-white px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
-            >
-              <span>Next</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
-              data-testid="replay-close-button"
-              onClick={handleCloseReplay}
-              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#231e1a] px-2 text-xs font-bold text-[#f4ede2] transition hover:bg-[#352e28] active:scale-95"
-            >
-              <Printer className="h-3.5 w-3.5 text-[#d49a3a]" />
-              <span>Proof</span>
-            </button>
-          </div>
-        </section>
-      ) : (
-        <StampBar
-          status={state.status}
-          slidesUsed={state.slidesUsed}
-          parSlides={state.parSlides}
-          selectedWord={selectedWord}
-          selectedLetters={selectedLetters}
-          validWordsCount={state.validWords.length}
-          canUndo={state.history.length > 0}
-          feedbackText={feedbackText}
-          aiTip={aiTip}
-          aiLoading={aiLoading}
-          onStamp={handleStamp}
-          onClearSelection={() => setSelectedCoords([])}
-          onUndo={handleUndo}
-          onCycleWord={handleCycleWord}
-          onFinishProofSheet={handleFinishProofSheet}
-          onNudge={handleNudge}
-          onRequestAiTip={() => void handleRequestAiTip()}
-          onNewPractice={() => startPracticeBoard()}
-          onOpenProofSheet={() => setShowProofSheet(true)}
-        />
-      )}
+          <section
+            aria-label="Stamped words and shortcuts"
+            className="hidden shrink-0 flex-col gap-2 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-3.5 shadow-xs lg:flex"
+          >
+            <div className="flex items-center justify-between text-[11px] font-bold tracking-wider text-[#6e6053] uppercase">
+              <span>Stamped Words ({state.stampedWords.length})</span>
+              <span className="font-mono text-[10px] font-normal text-[#8a7a6b]">
+                {state.totalIntersections} cross-lock{state.totalIntersections === 1 ? "" : "s"}
+              </span>
+            </div>
+            {state.stampedWords.length > 0 ? (
+              <div className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto">
+                {state.stampedWords.map((sw, idx) => (
+                  <span
+                    key={`${sw.word}-${idx}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#e3d7c6] bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#231e1a]"
+                  >
+                    <span>{sw.word}</span>
+                    {sw.multiplier > 1 && (
+                      <span className="rounded bg-[#d49a3a]/25 px-1 text-[10px] text-[#7d5111]">
+                        {sw.multiplier}×
+                      </span>
+                    )}
+                    <span className="text-[10px] font-normal text-[#7c6d5f]">+{sw.points}</span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#7c6d5f]">
+                Drag any unlocked row or column to Skip-Wrap tiles, then click a glinting word to stamp.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#ece2d2] pt-2 text-[11px] text-[#7c6d5f]">
+              <span>
+                <kbd className="rounded border border-[#d6c9b8] bg-white px-1 py-0.5 font-mono text-[10px] text-[#231e1a]">
+                  Enter
+                </kbd>{" "}
+                Stamp
+              </span>
+              <span>
+                <kbd className="rounded border border-[#d6c9b8] bg-white px-1 py-0.5 font-mono text-[10px] text-[#231e1a]">
+                  Ctrl/⌘Z
+                </kbd>{" "}
+                Undo
+              </span>
+              <span>
+                <kbd className="rounded border border-[#d6c9b8] bg-white px-1 py-0.5 font-mono text-[10px] text-[#231e1a]">
+                  H
+                </kbd>{" "}
+                Nudge
+              </span>
+              <span>
+                <kbd className="rounded border border-[#d6c9b8] bg-white px-1 py-0.5 font-mono text-[10px] text-[#231e1a]">
+                  Esc
+                </kbd>{" "}
+                Clear
+              </span>
+            </div>
+          </section>
+        </aside>
+      </div>
 
       {showProofSheet && (state.status === "full_press" || state.status === "proof_sheet") && (
         <ProofSheetModal
