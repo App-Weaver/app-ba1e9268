@@ -177,11 +177,221 @@ export function validateSelection(grid: Grid, coords: readonly Coord[]): Validat
   return { valid: true, word: candidate };
 }
 
+export interface SolutionWordTarget {
+  readonly clueLabel: string;
+  readonly axis: Axis;
+  readonly index: number;
+  readonly word: string;
+  readonly coords: readonly Coord[];
+}
+
+function getSolutionTargets(solutionGrid?: readonly (readonly string[])[]): SolutionWordTarget[] {
+  if (!solutionGrid || solutionGrid.length !== BOARD_SIZE) return [];
+  const targets: SolutionWordTarget[] = [];
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    const word = solutionGrid[r]?.join("") ?? "";
+    if (word.length === BOARD_SIZE && isValidDictionaryWord(word)) {
+      targets.push({
+        clueLabel: `${r + 1}A`,
+        axis: "row",
+        index: r,
+        word,
+        coords: Array.from({ length: BOARD_SIZE }, (_, c) => ({ r, c })),
+      });
+    }
+  }
+
+  for (let c = 0; c < BOARD_SIZE; c++) {
+    const word = solutionGrid.map((row) => row[c] ?? "").join("");
+    if (word.length === BOARD_SIZE && isValidDictionaryWord(word)) {
+      targets.push({
+        clueLabel: `${c + 1}D`,
+        axis: "col",
+        index: c,
+        word,
+        coords: Array.from({ length: BOARD_SIZE }, (_, r) => ({ r, c })),
+      });
+    }
+  }
+
+  return targets;
+}
+
 /**
- * Finds the best single Skip-Wrap slide that aligns a new valid word on the board.
- * Prefers 1-tile shifts and longer / higher-scoring words so players can spot moves easily.
+ * Checks whether any intended solution word (whose definition is shown in the Definitions panel)
+ * is already aligned at its target row or column with at least 1 unlocked tile ready to stamp.
  */
-export function findBestNudge(grid: Grid): NudgeHint | null {
+export function findAlignedSolutionWord(
+  grid: Grid,
+  solutionGrid?: readonly (readonly string[])[],
+): { word: ValidWord; clueLabel: string } | null {
+  const targets = getSolutionTargets(solutionGrid);
+  for (const target of targets) {
+    let matches = true;
+    let hasUnlocked = false;
+    for (let i = 0; i < BOARD_SIZE; i++) {
+      const { r, c } = target.coords[i];
+      const tile = grid[r][c];
+      if (tile.letter !== target.word[i]) {
+        matches = false;
+        break;
+      }
+      if (!tile.locked) hasUnlocked = true;
+    }
+    if (matches && hasUnlocked) {
+      return {
+        word: buildValidWord(grid, target.axis, target.coords),
+        clueLabel: target.clueLabel,
+      };
+    }
+  }
+  return null;
+}
+
+function countSolutionMatches(grid: Grid, solutionGrid: readonly (readonly string[])[]): number {
+  let count = 0;
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      if (grid[r][c].letter === solutionGrid[r][c]) {
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
+/**
+ * Finds the best single Skip-Wrap slide that helps the player form the intended solution words
+ * whose definitions are shown in the Definitions panel:
+ * 1. First prefers any 1-slide move that completes an intended solution word (1A-5A / 1D-5D).
+ * 2. Next prefers the slide that moves the most unlocked tiles into their intended solution positions.
+ * 3. Falls back to general dictionary word alignment if no solution grid is supplied.
+ */
+export function findBestNudge(
+  grid: Grid,
+  solutionGrid?: readonly (readonly string[])[],
+): NudgeHint | null {
+  const axes: readonly Axis[] = ["row", "col"];
+  const deltas = [1, -1, 2, -2] as const;
+  const targets = getSolutionTargets(solutionGrid);
+
+  if (targets.length > 0 && solutionGrid) {
+    // 1. Look for a slide that immediately aligns a defined solution word
+    const alreadyAligned = new Set<string>();
+    for (const target of targets) {
+      if (target.coords.every((pt, i) => grid[pt.r][pt.c].letter === target.word[i])) {
+        alreadyAligned.add(target.clueLabel);
+      }
+    }
+
+    let bestComplete: (NudgeHint & { rank: number }) | null = null;
+    const baseMatches = countSolutionMatches(grid, solutionGrid);
+    let bestProgress: (NudgeHint & { rank: number }) | null = null;
+
+    for (const axis of axes) {
+      for (let index = 0; index < BOARD_SIZE; index++) {
+        for (const delta of deltas) {
+          const res = skipWrapGrid(grid, axis, index, delta);
+          if (!res.moved) continue;
+          const singleStepBonus = Math.abs(delta) === 1 ? 40 : 0;
+
+          // Check if this slide completes any defined solution word
+          for (const target of targets) {
+            if (alreadyAligned.has(target.clueLabel)) continue;
+            let matches = true;
+            let unlockedInTarget = 0;
+            for (let i = 0; i < BOARD_SIZE; i++) {
+              const { r, c } = target.coords[i];
+              const tile = res.grid[r][c];
+              if (tile.letter !== target.word[i]) {
+                matches = false;
+                break;
+              }
+              if (!tile.locked) unlockedInTarget++;
+            }
+            if (matches && unlockedInTarget > 0) {
+              const rank = 500 + unlockedInTarget * 25 + singleStepBonus;
+              if (!bestComplete || rank > bestComplete.rank) {
+                bestComplete = {
+                  axis,
+                  index,
+                  delta,
+                  word: target.word,
+                  clueLabel: target.clueLabel,
+                  completesClue: true,
+                  rank,
+                };
+              }
+            }
+          }
+
+          // Track slides that move unlocked tiles closer to defined solution words
+          const nextMatches = countSolutionMatches(res.grid, solutionGrid);
+          const gain = nextMatches - baseMatches;
+          if (gain > 0) {
+            // Find the incomplete defined word that gained the most matched letters
+            let topTarget = targets[0];
+            let topTargetScore = -1;
+            for (const target of targets) {
+              let before = 0;
+              let after = 0;
+              let unlocked = 0;
+              for (let i = 0; i < BOARD_SIZE; i++) {
+                const { r, c } = target.coords[i];
+                if (grid[r][c].letter === target.word[i]) before++;
+                if (res.grid[r][c].letter === target.word[i]) after++;
+                if (!res.grid[r][c].locked) unlocked++;
+              }
+              if (unlocked === 0 || after <= before) continue;
+              const score = (after - before) * 20 + after * 5;
+              if (score > topTargetScore) {
+                topTargetScore = score;
+                topTarget = target;
+              }
+            }
+
+            const rank = gain * 50 + Math.max(0, topTargetScore) + singleStepBonus;
+            if (!bestProgress || rank > bestProgress.rank) {
+              bestProgress = {
+                axis,
+                index,
+                delta,
+                word: topTarget.word,
+                clueLabel: topTarget.clueLabel,
+                completesClue: false,
+                rank,
+              };
+            }
+          }
+        }
+      }
+    }
+
+    if (bestComplete) {
+      return {
+        axis: bestComplete.axis,
+        index: bestComplete.index,
+        delta: bestComplete.delta,
+        word: bestComplete.word,
+        clueLabel: bestComplete.clueLabel,
+        completesClue: true,
+      };
+    }
+
+    if (bestProgress) {
+      return {
+        axis: bestProgress.axis,
+        index: bestProgress.index,
+        delta: bestProgress.delta,
+        word: bestProgress.word,
+        clueLabel: bestProgress.clueLabel,
+        completesClue: false,
+      };
+    }
+  }
+
+  // General fallback: find any 1-slide alignment of a valid dictionary word
   const existingKeys = new Set(
     findValidWords(grid).map(
       (w) => `${w.word}:${w.axis}:${w.coords[0].r},${w.coords[0].c}`,
@@ -189,8 +399,6 @@ export function findBestNudge(grid: Grid): NudgeHint | null {
   );
 
   let best: (NudgeHint & { rank: number }) | null = null;
-  const axes: readonly Axis[] = ["row", "col"];
-  const deltas = [1, -1, 2, -2] as const;
 
   for (const axis of axes) {
     for (let index = 0; index < BOARD_SIZE; index++) {

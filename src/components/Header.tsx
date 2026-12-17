@@ -1,20 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { BarChart3, BookOpen, Download, HelpCircle, LogIn, Trophy, Volume2, VolumeX } from "lucide-react";
-import { SignOutButton } from "@/components/sign-out-button";
-import { usePwaInstall } from "@/hooks/usePwaInstall";
+import { BarChart3, HelpCircle, Settings, Trophy, Volume2, VolumeX } from "lucide-react";
 
 interface HeaderProps {
   muted: boolean;
   onToggleMute: () => void;
   onOpenTutorial: () => void;
-  user: { name: string; email: string } | null;
 }
 
-export function Header({ muted, onToggleMute, onOpenTutorial, user }: HeaderProps) {
-  const { canInstall, promptInstall } = usePwaInstall();
-
+export function Header({ muted, onToggleMute, onOpenTutorial }: HeaderProps) {
   return (
     <header className="flex w-full shrink-0 items-center justify-between gap-1.5 border-b border-[#dfd3c2] pb-1.5 lg:pb-3">
       <div className="flex min-w-0 items-center gap-1.5 lg:gap-2.5">
@@ -32,25 +27,11 @@ export function Header({ muted, onToggleMute, onOpenTutorial, user }: HeaderProp
       </div>
 
       <div className="flex shrink-0 items-center gap-1 lg:gap-1.5">
-        {canInstall && (
-          <button
-            type="button"
-            data-testid="pwa-install-button"
-            onClick={() => void promptInstall()}
-            aria-label="Install Letterpress Lock app"
-            title="Install App"
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#9e3b24] px-2 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#87311d] active:scale-95 lg:h-9 lg:px-3 lg:text-xs"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Install</span>
-          </button>
-        )}
-
         <Link
           href="/stats"
           data-testid="stats-link"
-          aria-label="Player Stats"
-          title="Stats"
+          aria-label="Stats and Press Ledger"
+          title="Stats & Ledger"
           className="flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg border border-[#d6c9b8] bg-[#faf5ec] text-[#3d352e] transition hover:bg-[#efe6d8] active:scale-95 lg:h-9 lg:w-auto lg:px-3 lg:text-xs lg:font-semibold"
         >
           <BarChart3 className="h-3.5 w-3.5 text-[#9e3b24]" />
@@ -90,27 +71,16 @@ export function Header({ muted, onToggleMute, onOpenTutorial, user }: HeaderProp
           {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
         </button>
 
-        {user ? (
-          <>
-            <Link
-              href="/ledger"
-              aria-label="Open Press Ledger"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#d6c9b8] bg-[#faf5ec] px-2 text-[11px] font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 lg:h-9 lg:px-3 lg:text-xs"
-            >
-              <BookOpen className="h-3.5 w-3.5 text-[#9e3b24]" />
-              <span className="hidden sm:inline">Ledger</span>
-            </Link>
-            <SignOutButton className="inline-flex h-8 items-center rounded-lg border border-[#d6c9b8] bg-[#faf5ec] px-2 text-[11px] font-semibold text-[#6e6053] transition hover:bg-[#efe6d8] active:scale-95 lg:h-9 lg:px-3 lg:text-xs" />
-          </>
-        ) : (
-          <Link
-            href="/auth"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#d6c9b8] bg-[#faf5ec] px-2 text-[11px] font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 lg:h-9 lg:px-3 lg:text-xs"
-          >
-            <LogIn className="h-3.5 w-3.5 text-[#9e3b24]" />
-            <span>Sign in</span>
-          </Link>
-        )}
+        <Link
+          href="/settings"
+          data-testid="settings-link"
+          aria-label="Settings"
+          title="Settings"
+          className="flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg border border-[#d6c9b8] bg-[#faf5ec] text-[#3d352e] transition hover:bg-[#efe6d8] active:scale-95 lg:h-9 lg:w-auto lg:px-3 lg:text-xs lg:font-semibold"
+        >
+          <Settings className="h-3.5 w-3.5 text-[#5e5145]" />
+          <span className="hidden lg:inline">Settings</span>
+        </Link>
       </div>
     </header>
   );

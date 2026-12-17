@@ -2,6 +2,7 @@ import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { PwaRegister } from "@/components/pwa-register";
+import { ThemeInit } from "@/components/theme-init";
 import { UpdateNotice } from "@/components/update-notice";
 import "./globals.css";
 
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col overscroll-none bg-background text-foreground">
+        <ThemeInit />
         {children}
         <PwaRegister />
         <UpdateNotice />

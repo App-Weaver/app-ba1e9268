@@ -96,6 +96,8 @@ export interface NudgeHint {
   readonly index: number;
   readonly delta: number;
   readonly word: string;
+  readonly clueLabel?: string;
+  readonly completesClue?: boolean;
 }
 
 export interface HistorySnapshot {

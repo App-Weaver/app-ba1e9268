@@ -67,4 +67,41 @@ test.describe("Letterpress Lock PWA & Desktop View", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("tile-0-0")).toHaveAttribute("data-locked", "true");
   });
+
+  test("removes header install button, adds Settings with themes, combines Stats & Ledger, and prompts install after 5 solved puzzles", async ({
+    page,
+  }) => {
+    await page.goto("/?seed=test-fixed-board");
+
+    // No install button in header; Settings link is present
+    await expect(page.getByTestId("pwa-install-button")).toHaveCount(0);
+    await page.getByTestId("settings-link").click();
+    await expect(page).toHaveURL(/\/settings$/);
+
+    // Settings has Sign in, Install section, and Color Theme picker
+    await expect(page.getByTestId("settings-signin-link")).toBeVisible();
+    await expect(page.getByTestId("settings-install-button")).toBeVisible();
+    await page.getByTestId("theme-option-midnight").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight");
+
+    // Theme persists across navigation & /ledger redirects into combined /stats
+    await page.goto("/ledger");
+    await expect(page).toHaveURL(/\/stats$/);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight");
+    await expect(page.getByTestId("cloud-ledger-section")).toBeVisible();
+
+    // After 5 solved puzzles, install prompt modal appears and can be dismissed
+    await page.evaluate(() => {
+      window.localStorage.setItem("letterpress_lock_tutorial_seen_v1", "1");
+      window.localStorage.removeItem("letterpress_lock_install_prompt_seen_v1");
+      window.localStorage.setItem(
+        "letterpress_lock_meta_v1",
+        JSON.stringify({ totalRuns: 5 }),
+      );
+    });
+    await page.goto("/?seed=test-fixed-board");
+    await expect(page.getByTestId("install-prompt-modal")).toBeVisible();
+    await page.getByTestId("install-prompt-dismiss").click();
+    await expect(page.getByTestId("install-prompt-modal")).not.toBeVisible();
+  });
 });

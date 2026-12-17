@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getNeonAuth } from "@/lib/auth/server";
 
-const protectedPrefixes: string[] = ["/ledger"];
+const protectedPrefixes: string[] = [];
 
 function isProtectedPath(pathname: string) {
   return protectedPrefixes.some(

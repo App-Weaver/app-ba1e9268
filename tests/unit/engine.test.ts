@@ -512,4 +512,19 @@ describe("Deterministic Daily Board Generator", () => {
       expect(clue.definition).not.toContain("Valid 5-letter English word");
     }
   });
+
+  it("guides Nudge toward the intended solution words whose definitions are shown", () => {
+    const solutionRows = ["CRANE", "SLATE", "TRACE", "PLATE", "BOARD"];
+    // Shift row 0 left by 1 so sliding Row 0 right (+1) immediately forms 1A: CRANE
+    const board = makeCustomBoard(["RANEC", "SLATE", "TRACE", "PLATE", "BOARD"]);
+    const solutionGrid = solutionRows.map((row) => row.split(""));
+    const hint = findBestNudge(board.grid, solutionGrid);
+    expect(hint).not.toBeNull();
+    expect(hint!.axis).toBe("row");
+    expect(hint!.index).toBe(0);
+    expect(hint!.delta).toBe(1);
+    expect(hint!.word).toBe("CRANE");
+    expect(hint!.clueLabel).toBe("1A");
+    expect(hint!.completesClue).toBe(true);
+  });
 });

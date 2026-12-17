@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, BookOpen, Calendar, Trophy } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, BookOpen, Calendar, LogIn, Settings, Trophy } from "lucide-react";
 import { readLocalMeta } from "@/hooks/usePersistence";
 import {
   EMPTY_META_STATS,
@@ -12,8 +12,25 @@ import {
   type PressMetaStats,
 } from "@/lib/mastery";
 
+export interface CloudLedgerRun {
+  id: number;
+  seed: string;
+  mode: "daily" | "practice";
+  status: "full_press" | "proof_sheet";
+  locked_tiles: number;
+  slides_remaining: number;
+  par_slides: number;
+  score: number;
+  intersections: number;
+  share_grid: string;
+  updated_at: string;
+}
+
 interface StatsViewProps {
   isSignedIn: boolean;
+  user?: { name: string; email: string } | null;
+  cloudRuns?: CloudLedgerRun[];
+  dbConfigured?: boolean;
 }
 
 function medalBadge(medal: GolfMedal): { label: string; cls: string } {
@@ -26,7 +43,12 @@ function medalBadge(medal: GolfMedal): { label: string; cls: string } {
   return { label: "Bronze", cls: "bg-[#b06b3b]/20 text-[#6e3d1c] border-[#b06b3b]/40" };
 }
 
-export function StatsView({ isSignedIn }: StatsViewProps) {
+export function StatsView({
+  isSignedIn,
+  user = null,
+  cloudRuns = [],
+  dbConfigured = false,
+}: StatsViewProps) {
   const [stats, setStats] = useState<PressMetaStats>(EMPTY_META_STATS);
 
   useEffect(() => {
@@ -54,7 +76,7 @@ export function StatsView({ isSignedIn }: StatsViewProps) {
   const totalMedals = Math.max(1, stats.goldMedals + stats.silverMedals + stats.bronzeMedals);
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-md px-4 py-5 text-[#231e1a]">
+    <main className="mx-auto min-h-dvh w-full max-w-md px-4 py-5 text-[#231e1a] lg:max-w-3xl lg:px-6 lg:py-8">
       <div className="flex items-center justify-between gap-2 border-b border-[#dfd3c2] pb-3">
         <Link
           href="/"
@@ -72,22 +94,20 @@ export function StatsView({ isSignedIn }: StatsViewProps) {
             <Trophy className="h-3.5 w-3.5 text-[#b87b22]" />
             <span>Leaderboard</span>
           </Link>
-          {isSignedIn && (
-            <Link
-              href="/ledger"
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95"
-            >
-              <BookOpen className="h-3.5 w-3.5 text-[#9e3b24]" />
-              <span>Ledger</span>
-            </Link>
-          )}
+          <Link
+            href="/settings"
+            className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95"
+          >
+            <Settings className="h-3.5 w-3.5 text-[#5e5145]" />
+            <span>Settings</span>
+          </Link>
         </div>
       </div>
 
       <header className="mt-4">
         <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] text-[#9e3b24] uppercase">
           <BarChart3 className="h-3.5 w-3.5" />
-          <span>Press Statistics</span>
+          <span>Stats & Press Ledger</span>
         </div>
         <h1 className="mt-0.5 font-serif text-2xl font-bold tracking-tight">Your Press Career</h1>
       </header>
@@ -230,6 +250,75 @@ export function StatsView({ isSignedIn }: StatsViewProps) {
               );
             })}
           </ul>
+        )}
+      </section>
+      {/* Cloud Press Ledger (Synced Proof Sheets) */}
+      <section data-testid="cloud-ledger-section" className="mt-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#5e5145] uppercase">
+            <BookOpen className="h-3.5 w-3.5 text-[#9e3b24]" />
+            <span>Synced Press Ledger</span>
+          </h2>
+          {isSignedIn && user && (
+            <span className="max-w-[180px] truncate text-[11px] text-[#6d5f52]">
+              {user.name || user.email}
+            </span>
+          )}
+        </div>
+
+        {!isSignedIn ? (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-4">
+            <p className="max-w-md text-xs text-[#5e5145]">
+              Sign in from Settings to archive and sync your Proof Sheets to the Cloud Press Ledger
+              across devices.
+            </p>
+            <Link
+              href="/auth?redirect=/stats"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#9e3b24] px-3.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#87311d] active:scale-95"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span>Sign in</span>
+            </Link>
+          </div>
+        ) : !dbConfigured ? (
+          <p className="mt-2 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-4 text-xs text-[#6d5f52]">
+            Cloud ledger database is not configured yet. Your local stats and runs are still saved
+            on this device.
+          </p>
+        ) : cloudRuns.length === 0 ? (
+          <p className="mt-2 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-4 text-xs text-[#6d5f52]">
+            Complete a Daily Press or Practice board while signed in to archive your synced proof
+            sheets here.
+          </p>
+        ) : (
+          <div className="mt-2 flex flex-col gap-2">
+            {cloudRuns.map((run) => (
+              <article
+                key={run.id}
+                className="flex items-center justify-between rounded-xl border border-[#dfd3c2] bg-[#faf5ec] p-3 shadow-2xs"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-[#231e1a]">
+                      {run.mode === "daily" ? `Daily ${run.seed}` : `Practice #${run.seed}`}
+                    </span>
+                    {run.status === "full_press" && (
+                      <span className="rounded-full bg-[#b87b22]/15 px-2 py-0.5 text-[10px] font-bold text-[#8a5810]">
+                        FULL PRESS
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[#6d5f52]">
+                    {run.locked_tiles}/25 locked · {run.slides_remaining}/{run.par_slides} slides left ·{" "}
+                    <strong className="text-[#231e1a]">{run.score} pts</strong>
+                  </p>
+                </div>
+                <pre className="font-mono text-[10px] leading-[1.15] select-none">
+                  {run.share_grid}
+                </pre>
+              </article>
+            ))}
+          </div>
         )}
       </section>
     </main>

@@ -22,15 +22,17 @@ import {
   type PracticeDifficulty,
   type ValidWord,
 } from "@/engine/types";
-import { findBestNudge, validateSelection } from "@/engine/validator";
+import { findAlignedSolutionWord, findBestNudge, validateSelection } from "@/engine/validator";
 import { useAudioHaptics } from "@/hooks/useAudioHaptics";
 import { useBoardGesture } from "@/hooks/useBoardGesture";
 import { getRunKey, loadSavedGame, saveGameProgress, usePersistence } from "@/hooks/usePersistence";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { getCurrentTier } from "@/lib/mastery";
 import { Board } from "./Board";
 import { DailyArchiveModal } from "./DailyArchiveModal";
 import { Header } from "./Header";
 import { InlineCluesPanel } from "./InlineCluesPanel";
+import { InstallPromptModal } from "./InstallPromptModal";
 import type { BurstEvent } from "./ParticleBurst";
 import { ProofSheetModal } from "./ProofSheetModal";
 import { SolutionCluesModal } from "./SolutionCluesModal";
@@ -38,6 +40,7 @@ import { StampBar } from "./StampBar";
 import { VisualTutorialModal } from "./VisualTutorialModal";
 
 const TUTORIAL_SEEN_KEY = "letterpress_lock_tutorial_seen_v1";
+const INSTALL_PROMPT_SEEN_KEY = "letterpress_lock_install_prompt_seen_v1";
 
 interface LetterpressGameProps {
   initialSeed?: string | null;
@@ -81,6 +84,7 @@ export function LetterpressGame({
   const [showClues, setShowClues] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
+  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [replayActive, setReplayActive] = useState(false);
   const [replayStep, setReplayStep] = useState(0);
   const [replayPlaying, setReplayPlaying] = useState(false);
@@ -98,7 +102,42 @@ export function LetterpressGame({
   const hasHydratedRef = useRef(false);
 
   const audio = useAudioHaptics();
+  const { canInstall, isStandalone, promptInstall } = usePwaInstall();
   const { metaStats, autoPostedRuns, recordCompletedRun } = usePersistence(Boolean(user));
+
+  // Prompt to install the standalone PWA once the player has solved 5 puzzles
+  useEffect(() => {
+    if (isStandalone || showProofSheet || showTutorial) return;
+    if (metaStats.totalRuns < 5) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        if (window.localStorage.getItem(INSTALL_PROMPT_SEEN_KEY) !== "1") {
+          setShowInstallPrompt(true);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isStandalone, showProofSheet, showTutorial, metaStats.totalRuns]);
+
+  const handleDismissInstallPrompt = useCallback(() => {
+    setShowInstallPrompt(false);
+    try {
+      window.localStorage.setItem(INSTALL_PROMPT_SEEN_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleConfirmInstallPrompt = useCallback(() => {
+    handleDismissInstallPrompt();
+    void promptInstall();
+  }, [handleDismissInstallPrompt, promptInstall]);
 
   // Hydrate saved daily progress from localStorage after mount (skipped for test-* seeds)
   useEffect(() => {
@@ -315,19 +354,30 @@ export function LetterpressGame({
     if (state.status !== "playing" && state.status !== "final_stamp") return;
     setAiTip(null);
 
-    // If a valid word is already aligned and not yet selected, select it first;
-    // tapping Nudge again (or when no word is aligned) highlights the best slide lane!
-    if (state.validWords.length > 0 && selectedCoords.length === 0) {
-      const top = state.validWords[0];
+    // 1. First check if any defined solution word (shown in Definitions) is already aligned
+    const alignedSolution = findAlignedSolutionWord(state.grid, state.solutionGrid);
+    if (alignedSolution && selectedCoords.length === 0) {
       setNudgeHint(null);
-      setSelectedCoords([...top.coords]);
-      showTempFeedback(`Ready to stamp: ${top.word} (+${top.totalPoints} pts) — tap Nudge again for a slide hint`);
+      setSelectedCoords([...alignedSolution.word.coords]);
+      showTempFeedback(
+        `Ready to stamp ${alignedSolution.clueLabel}: ${alignedSolution.word.word} (+${alignedSolution.word.totalPoints} pts) — tap Nudge again for a slide hint`,
+      );
       audio.playDetentTick();
       return;
     }
 
-    const best = findBestNudge(state.grid);
+    // 2. Otherwise find the best slide toward the defined solution words
+    const best = findBestNudge(state.grid, state.solutionGrid);
     if (!best) {
+      // Fallback: select any aligned valid word if no slide improves alignment
+      if (state.validWords.length > 0 && selectedCoords.length === 0) {
+        const top = state.validWords[0];
+        setNudgeHint(null);
+        setSelectedCoords([...top.coords]);
+        showTempFeedback(`Ready to stamp: ${top.word} (+${top.totalPoints} pts)`);
+        audio.playDetentTick();
+        return;
+      }
       showTempFeedback("Try sliding an open row or column to reshuffle letters.");
       return;
     }
@@ -344,9 +394,19 @@ export function LetterpressGame({
           ? "down ↓"
           : "up ↑";
     const steps = Math.abs(best.delta);
-    showTempFeedback(
-      `Nudge: Slide ${laneName} ${dir} ${steps === 1 ? "1 tile" : `${steps} tiles`} for ${best.word}`,
-    );
+    const stepText = steps === 1 ? "1 tile" : `${steps} tiles`;
+
+    if (best.clueLabel && best.completesClue) {
+      showTempFeedback(
+        `Nudge (${best.clueLabel}): Slide ${laneName} ${dir} ${stepText} to form ${best.word}`,
+      );
+    } else if (best.clueLabel) {
+      showTempFeedback(
+        `Nudge (${best.clueLabel}): Slide ${laneName} ${dir} ${stepText} closer to clue ${best.clueLabel}`,
+      );
+    } else {
+      showTempFeedback(`Nudge: Slide ${laneName} ${dir} ${stepText} for ${best.word}`);
+    }
     audio.playDetentTick();
   }, [state, selectedCoords.length, audio, showTempFeedback]);
 
@@ -575,7 +635,6 @@ export function LetterpressGame({
         muted={audio.muted}
         onToggleMute={audio.toggleMute}
         onOpenTutorial={() => setShowTutorial(true)}
-        user={user}
       />
 
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(350px,420px)] lg:gap-6">
@@ -931,6 +990,15 @@ export function LetterpressGame({
       {showClues && <SolutionCluesModal state={state} onClose={() => setShowClues(false)} />}
 
       {showTutorial && <VisualTutorialModal onClose={handleCloseTutorial} />}
+
+      {showInstallPrompt && (
+        <InstallPromptModal
+          canInstall={canInstall}
+          solvedCount={metaStats.totalRuns}
+          onInstall={handleConfirmInstallPrompt}
+          onDismiss={handleDismissInstallPrompt}
+        />
+      )}
     </main>
   );
 }
