@@ -618,6 +618,14 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     expect(normalGap).toBeGreaterThanOrEqual(5.5);
     expect(normalGap).toBeLessThanOrEqual(6.5);
 
+    // At normal 16px root font size, bottom buttons must stay completely inside the viewport
+    const viewport = page.viewportSize();
+    const normalUndoBox = await page.getByTestId("undo-button").boundingBox();
+    expect(normalUndoBox).not.toBeNull();
+    if (viewport && normalUndoBox) {
+      expect(normalUndoBox.y + normalUndoBox.height).toBeLessThanOrEqual(viewport.height);
+    }
+
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "24px";
     });
@@ -634,13 +642,20 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
       expect(tile0Box.width).toBeGreaterThanOrEqual(48);
     }
 
+    // Bottom buttons must STILL remain completely inside the viewport (definitions shrinks to fit)
+    const largeUndoBox = await page.getByTestId("undo-button").boundingBox();
+    expect(largeUndoBox).not.toBeNull();
+    if (viewport && largeUndoBox) {
+      expect(largeUndoBox.y + largeUndoBox.height).toBeLessThanOrEqual(viewport.height);
+    }
+
     // Inline definitions panel stays readable and does not collapse or clip its list
     const cluesPanel = page.getByTestId("inline-clues-panel");
     await expect(cluesPanel).toBeVisible();
     const cluesBox = await cluesPanel.boundingBox();
     expect(cluesBox).not.toBeNull();
     if (cluesBox) {
-      expect(cluesBox.height).toBeGreaterThanOrEqual(120);
+      expect(cluesBox.height).toBeGreaterThanOrEqual(80);
     }
 
     // Scrolling the definitions list reaches the last clue cleanly

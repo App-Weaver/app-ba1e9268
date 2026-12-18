@@ -904,7 +904,7 @@ export function LetterpressGame({
   return (
     <main
       style={viewportHeight !== null ? { height: `${viewportHeight}px` } : undefined}
-      className="fixed inset-x-0 top-0 bottom-0 mx-auto flex w-full max-w-md flex-col gap-[6px] overflow-y-auto overscroll-y-contain px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:max-w-5xl lg:gap-4 lg:overflow-hidden lg:px-8 lg:py-5"
+      className="fixed inset-x-0 top-0 bottom-0 mx-auto flex w-full max-w-md flex-col gap-[6px] overflow-hidden overscroll-none px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:max-w-5xl lg:gap-4 lg:px-8 lg:py-5"
     >
       <Header
         muted={audio.muted}
@@ -912,7 +912,7 @@ export function LetterpressGame({
         onOpenTutorial={() => setShowTutorial(true)}
       />
 
-      <div className="flex min-h-fit flex-1 flex-col gap-[6px] lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(350px,420px)] lg:gap-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-[6px] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(350px,420px)] lg:gap-6">
         {/* Left Column on Desktop (flattens via display:contents on mobile) */}
         <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:justify-between lg:gap-3">
           {/* Two-Tier Navigation: Daily/Practice/Archive + Standard/Impossible */}

@@ -73,7 +73,7 @@ export function InlineCluesPanel({
     <section
       aria-label="Word definitions"
       data-testid="inline-clues-panel"
-      className="order-4 my-1 flex min-h-[140px] flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs lg:order-none lg:my-0 lg:min-h-0 lg:rounded-2xl lg:shadow-xs"
+      className="order-4 my-1 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs lg:order-none lg:my-0 lg:rounded-2xl lg:shadow-xs"
     >
       {/* Compact Header & Direction Tabs */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#e8dece] px-2.5 py-1 lg:px-4 lg:py-2.5">
