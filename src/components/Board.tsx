@@ -165,16 +165,16 @@ export function Board({
     <div
       ref={boardRef}
       data-testid="letterpress-board"
-      className={`@container relative mx-auto aspect-square w-full max-w-[min(312px,36dvh)] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-[6px] shadow-[0_10px_24px_rgba(35,30,26,0.24),inset_0_2px_8px_rgba(0,0,0,0.65)] lg:max-w-[min(450px,54dvh)] lg:rounded-3xl lg:p-[10px] ${shakeClass}`}
+      className={`@container relative mx-auto aspect-square w-full max-w-[min(312px,38dvh)] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-[clamp(5px,calc(12px-0.25rem),8px)] shadow-[0_10px_24px_rgba(35,30,26,0.24),inset_0_2px_8px_rgba(0,0,0,0.65)] lg:max-w-[min(450px,54dvh)] lg:rounded-3xl lg:p-[clamp(8px,calc(18px-0.375rem),12px)] ${shakeClass}`}
     >
       {/* Decorative cast-iron corner rivets */}
-      <span aria-hidden="true" className="absolute top-[5px] left-[5px] h-[5px] w-[5px] rounded-full bg-[#52483f] lg:top-[8px] lg:left-[8px] lg:h-[6px] lg:w-[6px]" />
-      <span aria-hidden="true" className="absolute top-[5px] right-[5px] h-[5px] w-[5px] rounded-full bg-[#52483f] lg:top-[8px] lg:right-[8px] lg:h-[6px] lg:w-[6px]" />
-      <span aria-hidden="true" className="absolute bottom-[5px] left-[5px] h-[5px] w-[5px] rounded-full bg-[#52483f] lg:bottom-[8px] lg:left-[8px] lg:h-[6px] lg:w-[6px]" />
-      <span aria-hidden="true" className="absolute right-[5px] bottom-[5px] h-[5px] w-[5px] rounded-full bg-[#52483f] lg:right-[8px] lg:bottom-[8px] lg:h-[6px] lg:w-[6px]" />
+      <span aria-hidden="true" className="absolute top-[6px] left-[6px] h-[6px] w-[6px] rounded-full bg-[#52483f] lg:top-[8px] lg:left-[8px]" />
+      <span aria-hidden="true" className="absolute top-[6px] right-[6px] h-[6px] w-[6px] rounded-full bg-[#52483f] lg:top-[8px] lg:right-[8px]" />
+      <span aria-hidden="true" className="absolute bottom-[6px] left-[6px] h-[6px] w-[6px] rounded-full bg-[#52483f] lg:bottom-[8px] lg:left-[8px]" />
+      <span aria-hidden="true" className="absolute right-[6px] bottom-[6px] h-[6px] w-[6px] rounded-full bg-[#52483f] lg:right-[8px] lg:bottom-[8px]" />
 
       {/* 5x5 recessed metal frame */}
-      <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-[4px] overflow-hidden rounded-xl bg-[#181411] p-[4px] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] [--board-gap:4px] lg:gap-[6px] lg:rounded-2xl lg:p-[6px] lg:[--board-gap:6px]">
+      <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-[clamp(3px,calc(10px-0.25rem),6px)] overflow-hidden rounded-xl bg-[#181411] p-[clamp(3px,calc(10px-0.25rem),6px)] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] [--board-gap:clamp(3px,calc(10px-0.25rem),6px)] lg:gap-[clamp(4px,calc(14px-0.375rem),8px)] lg:rounded-2xl lg:p-[clamp(4px,calc(14px-0.375rem),8px)] lg:[--board-gap:clamp(4px,calc(14px-0.375rem),8px)]">
         {/* Diegetic brass lane highlight when Nudge is active */}
         {nudgeHint && (
           <div

@@ -608,18 +608,29 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     page,
   }) => {
     await page.goto("/?seed=test-fixed-board");
+
+    // At normal 16px root font size, preserve original ~6px mobile tile gap
+    const normalTile0 = await page.getByTestId("tile-0-0").boundingBox();
+    const normalTile1 = await page.getByTestId("tile-0-1").boundingBox();
+    expect(normalTile0).not.toBeNull();
+    expect(normalTile1).not.toBeNull();
+    const normalGap = normalTile0 && normalTile1 ? normalTile1.x - (normalTile0.x + normalTile0.width) : 0;
+    expect(normalGap).toBeGreaterThanOrEqual(5.5);
+    expect(normalGap).toBeLessThanOrEqual(6.5);
+
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "24px";
     });
 
-    // Tile gaps remain compact (fixed px, not inflated by rem)
+    // At larger root font size, tile gap tightens (< normal gap) so tiles stay comfortable
     const tile0Box = await page.getByTestId("tile-0-0").boundingBox();
     const tile1Box = await page.getByTestId("tile-0-1").boundingBox();
     expect(tile0Box).not.toBeNull();
     expect(tile1Box).not.toBeNull();
     if (tile0Box && tile1Box) {
-      const gap = tile1Box.x - (tile0Box.x + tile0Box.width);
-      expect(gap).toBeLessThanOrEqual(5);
+      const largeGap = tile1Box.x - (tile0Box.x + tile0Box.width);
+      expect(largeGap).toBeLessThan(normalGap);
+      expect(largeGap).toBeLessThanOrEqual(4.5);
       expect(tile0Box.width).toBeGreaterThanOrEqual(48);
     }
 
