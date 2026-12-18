@@ -19,6 +19,7 @@ interface BoardProps {
   grid: Grid;
   validWords: readonly ValidWord[];
   selectedCoords: readonly Coord[];
+  selectedCrossKeys?: ReadonlySet<string>;
   recentlyStampedKeys: ReadonlySet<string>;
   dragState: ActiveDragState | null;
   nudgeHint: NudgeHint | null;
@@ -131,6 +132,7 @@ export function Board({
   grid,
   validWords,
   selectedCoords,
+  selectedCrossKeys,
   recentlyStampedKeys,
   dragState,
   nudgeHint,
@@ -209,6 +211,7 @@ export function Board({
                 c={c}
                 isValidHint={hintKeys.has(key)}
                 isSelected={selectedKeys.has(key)}
+                isCrossPreview={selectedCrossKeys?.has(key) ?? false}
                 justStamped={recentlyStampedKeys.has(key)}
                 dragTranslateX={tx}
                 dragTranslateY={ty}

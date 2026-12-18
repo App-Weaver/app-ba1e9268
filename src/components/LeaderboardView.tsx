@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, BarChart3, Calendar, Send, Trophy } from "lucide-react";
 import { getLocalDateSeed } from "@/engine/generator";
+import type { GameVariant } from "@/engine/types";
 import { loadSavedPlayerName, readLocalMeta, savePlayerName } from "@/hooks/usePersistence";
 import type { CompletedRunSummary, GolfMedal } from "@/lib/mastery";
 
@@ -37,6 +38,7 @@ function medalStyle(medal: GolfMedal): string {
 export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
   const todaySeed = useMemo(() => getLocalDateSeed(), []);
   const [scope, setScope] = useState<LeaderboardScope>("all");
+  const [variant, setVariant] = useState<GameVariant>("standard");
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [playerName, setPlayerName] = useState("");
@@ -50,16 +52,16 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
       if (!active) return;
       const savedName = loadSavedPlayerName() || defaultPlayerName;
       setPlayerName(savedName);
-      setLocalRuns(readLocalMeta().recentRuns);
+      setLocalRuns(readLocalMeta(variant).recentRuns);
     });
     return () => {
       active = false;
     };
-  }, [defaultPlayerName]);
+  }, [defaultPlayerName, variant]);
 
   const loadEntries = useCallback(
-    async (targetScope: LeaderboardScope): Promise<LeaderboardEntry[]> => {
-      const params = new URLSearchParams({ scope: targetScope });
+    async (targetScope: LeaderboardScope, targetVariant: GameVariant): Promise<LeaderboardEntry[]> => {
+      const params = new URLSearchParams({ scope: targetScope, variant: targetVariant });
       if (targetScope === "daily") {
         params.set("seed", todaySeed);
       }
@@ -74,7 +76,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
 
   useEffect(() => {
     let active = true;
-    loadEntries(scope)
+    loadEntries(scope, variant)
       .then((rows) => {
         if (!active) return;
         setEntries(rows);
@@ -88,7 +90,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
     return () => {
       active = false;
     };
-  }, [scope, loadEntries]);
+  }, [scope, variant, loadEntries]);
 
   const bestLocalRun = useMemo(() => {
     if (localRuns.length === 0) return null;
@@ -118,7 +120,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
           playerName: trimmed,
           seed: bestLocalRun.seed,
           mode: bestLocalRun.mode,
-          difficulty: "journeyman",
+          difficulty: variant,
           medal: bestLocalRun.medal,
           score: bestLocalRun.score,
           slidesUsed: bestLocalRun.slidesUsed,
@@ -133,7 +135,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
         | null;
       if (data?.ok) {
         setSubmitMessage(`Posted ${bestLocalRun.score} pts as ${trimmed}!`);
-        const refreshed = await loadEntries(scope);
+        const refreshed = await loadEntries(scope, variant);
         setEntries(refreshed);
       } else {
         setSubmitMessage(data?.message ?? "Could not post score.");
@@ -243,6 +245,41 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
               scope === tab.id
                 ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
                 : "text-[#5e5145] hover:bg-[#e5dac9]"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Mode Filter Tabs (Standard / Impossible) under each leaderboard list */}
+      <div
+        role="tablist"
+        aria-label="Leaderboard game mode"
+        className="mt-2 grid grid-cols-2 gap-1 rounded-xl border border-[#dfd3c2] bg-[#faf5ec] p-1"
+      >
+        {(
+          [
+            { id: "standard", label: "Standard" },
+            { id: "impossible", label: "Impossible" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={variant === tab.id}
+            data-testid={`leaderboard-variant-${tab.id}`}
+            onClick={() => {
+              setLoading(true);
+              setVariant(tab.id);
+            }}
+            className={`rounded-lg py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+              variant === tab.id
+                ? tab.id === "impossible"
+                  ? "bg-[#9e3b24] text-white shadow-2xs"
+                  : "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                : "text-[#5e5145] hover:bg-[#efe6d8]"
             }`}
           >
             {tab.label}

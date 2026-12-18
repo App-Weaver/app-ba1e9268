@@ -177,6 +177,45 @@ export function LetterpressGame({
     void promptInstall();
   }, [handleDismissInstallPrompt, promptInstall]);
 
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+
+  // Keep the game shell pinned to the true visible viewport in standalone PWAs
+  // (fixes iOS/Android standalone WebKit bug where 100dvh overshoots after reload/refresh)
+  useEffect(() => {
+    const syncViewport = () => {
+      const vvHeight = window.visualViewport?.height;
+      const nextHeight =
+        typeof vvHeight === "number" && vvHeight > 0
+          ? Math.round(Math.min(window.innerHeight, vvHeight))
+          : window.innerHeight;
+      if (nextHeight > 0) {
+        setViewportHeight(nextHeight);
+      }
+      if (window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+    };
+
+    syncViewport();
+    const rafId = window.requestAnimationFrame(syncViewport);
+    const timerId = window.setTimeout(syncViewport, 120);
+    window.addEventListener("resize", syncViewport);
+    window.addEventListener("orientationchange", syncViewport);
+    window.addEventListener("pageshow", syncViewport);
+    window.visualViewport?.addEventListener("resize", syncViewport);
+    window.visualViewport?.addEventListener("scroll", syncViewport);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      window.removeEventListener("resize", syncViewport);
+      window.removeEventListener("orientationchange", syncViewport);
+      window.removeEventListener("pageshow", syncViewport);
+      window.visualViewport?.removeEventListener("resize", syncViewport);
+      window.visualViewport?.removeEventListener("scroll", syncViewport);
+    };
+  }, []);
+
   // Hydrate saved daily progress from localStorage after mount (skipped for test-* seeds)
   useEffect(() => {
     let active = true;
@@ -247,6 +286,20 @@ export function LetterpressGame({
 
   const selectedWord: ValidWord | null =
     selectedValidation && selectedValidation.valid ? selectedValidation.word : null;
+
+  // Mark crossed letters in the selected word with the post-stamp brass style (yellow border + yellow dot)
+  const selectedCrossKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (!selectedWord || selectedWord.crossStampBonus <= 0) return keys;
+    const perpAxis = selectedWord.axis === "row" ? "col" : "row";
+    for (const pt of selectedWord.coords) {
+      const tile = state.grid[pt.r]?.[pt.c];
+      if (tile?.locked && (tile.lockedAxes.includes(perpAxis) || tile.lockedAxes.length === 0)) {
+        keys.add(`${pt.r},${pt.c}`);
+      }
+    }
+    return keys;
+  }, [selectedWord, state.grid]);
 
   const selectedLetters = useMemo(
     () => selectedCoords.map(({ r, c }) => state.grid[r][c].letter).join(""),
@@ -833,7 +886,10 @@ export function LetterpressGame({
   ]);
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-md flex-col gap-1.5 overflow-hidden overscroll-none px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:py-3 lg:max-w-5xl lg:gap-4 lg:px-8 lg:py-5">
+    <main
+      style={viewportHeight !== null ? { height: `${viewportHeight}px` } : undefined}
+      className="fixed inset-x-0 top-0 bottom-0 mx-auto flex w-full max-w-md flex-col gap-1.5 overflow-hidden overscroll-none px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:max-w-5xl lg:gap-4 lg:px-8 lg:py-5"
+    >
       <Header
         muted={audio.muted}
         onToggleMute={audio.toggleMute}
@@ -1035,6 +1091,7 @@ export function LetterpressGame({
               grid={replayActive ? replayGrid : state.grid}
               validWords={replayActive ? [] : state.validWords}
               selectedCoords={replayActive ? [] : selectedCoords}
+              selectedCrossKeys={replayActive ? undefined : selectedCrossKeys}
               recentlyStampedKeys={replayActive ? new Set() : recentlyStampedKeys}
               dragState={dragState}
               nudgeHint={replayActive ? replayHighlight : nudgeHint}

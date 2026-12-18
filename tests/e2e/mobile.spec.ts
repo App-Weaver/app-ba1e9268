@@ -415,9 +415,22 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
       "Posted as Gutenberg!",
     );
 
-    // 3. Visit /leaderboard (no login required) and verify entry appears
+    // 3. Visit /leaderboard (no login required) and verify entry appears under Standard and not Impossible
     await page.goto("/leaderboard");
+    await expect(page.getByTestId("leaderboard-variant-standard")).toBeVisible();
+    await expect(page.getByTestId("leaderboard-variant-impossible")).toBeVisible();
     await expect(page.getByTestId("leaderboard-list")).toContainText("Gutenberg");
+    await page.getByTestId("leaderboard-variant-impossible").click();
+    await expect(page.getByTestId("leaderboard-list")).not.toContainText("Gutenberg");
+    await page.getByTestId("leaderboard-variant-standard").click();
+    await expect(page.getByTestId("leaderboard-list")).toContainText("Gutenberg");
+
+    // 4. Verify bottom buttons remain inside the viewport after a page refresh
+    await page.goto("/?seed=test-near-finish");
+    await page.reload();
+    const undoBox = await page.getByTestId("undo-button").boundingBox();
+    expect(undoBox).not.toBeNull();
+    expect((undoBox?.y ?? 0) + (undoBox?.height ?? 0)).toBeLessThanOrEqual(844);
 
     // 4. Visit /stats (no login required) and verify recorded run stats appear
     await page.goto("/stats");

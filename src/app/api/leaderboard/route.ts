@@ -40,6 +40,9 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const scope = searchParams.get("scope") ?? "all";
   const seed = searchParams.get("seed")?.trim() ?? "";
+  const rawVariant = searchParams.get("variant");
+  const variant =
+    rawVariant === "standard" || rawVariant === "impossible" ? rawVariant : null;
 
   try {
     const ready = await ensurePressSchema();
@@ -63,7 +66,11 @@ export async function GET(request: Request) {
             intersections,
             created_at
           FROM leaderboard_entries
-          WHERE mode = 'daily' AND seed = ${seed}
+          WHERE mode = 'daily'
+            AND seed = ${seed}
+            AND (${variant}::text IS NULL
+              OR (${variant} = 'impossible' AND difficulty = 'impossible')
+              OR (${variant} = 'standard' AND difficulty <> 'impossible'))
           ORDER BY score DESC, slides_used ASC, created_at ASC
           LIMIT 50
         `) as Record<string, unknown>[];
@@ -84,6 +91,9 @@ export async function GET(request: Request) {
             created_at
           FROM leaderboard_entries
           WHERE mode = 'practice'
+            AND (${variant}::text IS NULL
+              OR (${variant} = 'impossible' AND difficulty = 'impossible')
+              OR (${variant} = 'standard' AND difficulty <> 'impossible'))
           ORDER BY score DESC, slides_used ASC, created_at ASC
           LIMIT 50
         `) as Record<string, unknown>[];
@@ -103,6 +113,9 @@ export async function GET(request: Request) {
             intersections,
             created_at
           FROM leaderboard_entries
+          WHERE (${variant}::text IS NULL
+            OR (${variant} = 'impossible' AND difficulty = 'impossible')
+            OR (${variant} = 'standard' AND difficulty <> 'impossible'))
           ORDER BY score DESC, slides_used ASC, created_at ASC
           LIMIT 50
         `) as Record<string, unknown>[];
@@ -113,7 +126,7 @@ export async function GET(request: Request) {
         playerName: String(row.player_name),
         seed: String(row.seed),
         mode: row.mode === "practice" ? "practice" : "daily",
-        difficulty: String(row.difficulty ?? "journeyman"),
+        difficulty: String(row.difficulty ?? "standard"),
         medal:
           row.medal === "gold" || row.medal === "silver" || row.medal === "bronze"
             ? row.medal
@@ -141,6 +154,11 @@ export async function GET(request: Request) {
     filtered = filtered.filter((e) => e.mode === "daily" && e.seed === seed);
   } else if (scope === "practice") {
     filtered = filtered.filter((e) => e.mode === "practice");
+  }
+  if (variant === "impossible") {
+    filtered = filtered.filter((e) => e.difficulty === "impossible");
+  } else if (variant === "standard") {
+    filtered = filtered.filter((e) => e.difficulty !== "impossible");
   }
   return NextResponse.json({
     ok: true,

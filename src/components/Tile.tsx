@@ -16,6 +16,7 @@ interface TileProps {
   c: number;
   isValidHint: boolean;
   isSelected: boolean;
+  isCrossPreview?: boolean;
   justStamped: boolean;
   dragTranslateX: number;
   dragTranslateY: number;
@@ -34,6 +35,7 @@ export function Tile({
   c,
   isValidHint,
   isSelected,
+  isCrossPreview = false,
   justStamped,
   dragTranslateX,
   dragTranslateY,
@@ -45,7 +47,7 @@ export function Tile({
   onPointerUp,
   onPointerCancel,
 }: TileProps) {
-  const isBrass = tile.locked && tile.intersections > 0;
+  const isBrass = tile.locked && (tile.intersections > 0 || isCrossPreview);
   const isRiveted = Boolean(tile.riveted);
   const isSlidingTile = isDraggingLane && !tile.locked;
   const isReplaySliding = Boolean(replaySlide) && !tile.locked;
@@ -97,6 +99,7 @@ export function Tile({
       data-riveted={isRiveted ? "true" : "false"}
       data-valid-word-hint={isValidHint ? "true" : "false"}
       data-selected={isSelected ? "true" : "false"}
+      data-cross-preview={isCrossPreview ? "true" : "false"}
       data-replay-sliding={isReplaySliding ? "true" : "false"}
       aria-label={`Row ${r + 1} column ${c + 1}, letter ${tile.letter}${isRiveted ? ", riveted anchor" : tile.locked ? ", locked" : ""}${isValidHint ? ", part of valid word" : ""}`}
       onPointerDown={(e) => onPointerDown(r, c, e)}
