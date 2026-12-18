@@ -265,17 +265,30 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await expect(page.getByTestId("stamp-word-button")).not.toContainText("5A");
     await page.getByTestId("stamp-word-button").click();
     const floater = page.getByTestId("score-total").getByTestId("stamp-score-floater");
+    const odometer = page.getByTestId("score-odometer");
     await expect(floater).toHaveCount(1);
     await expect(floater).toBeVisible();
+    const [floaterBox, odometerBox] = await Promise.all([
+      floater.boundingBox(),
+      odometer.boundingBox(),
+    ]);
+    expect(floaterBox).not.toBeNull();
+    expect(odometerBox).not.toBeNull();
+    expect((floaterBox?.x ?? 0) + (floaterBox?.width ?? 0)).toBeLessThanOrEqual(
+      (odometerBox?.x ?? 0) + 1,
+    );
     const floaterStyles = await floater.evaluate((el) => {
       const style = window.getComputedStyle(el);
       return {
         hasPillClass: el.className.includes("rounded-full"),
         textShadow: style.textShadow,
+        fontSize: style.fontSize,
       };
     });
+    const odometerFontSize = await odometer.evaluate((el) => window.getComputedStyle(el).fontSize);
     expect(floaterStyles.hasPillClass).toBe(false);
     expect(floaterStyles.textShadow).toBe("none");
+    expect(floaterStyles.fontSize).toBe(odometerFontSize);
 
     await expect(page.getByTestId("proof-score-breakdown")).toBeVisible();
     await expect(page.getByTestId("replay-solution-button")).toBeVisible();

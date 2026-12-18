@@ -966,39 +966,64 @@ export function LetterpressGame({
               </span>
               <span
                 data-testid="score-total"
-                className="relative inline-flex items-baseline font-mono font-bold text-[#231e1a]"
+                className="inline-flex items-center font-mono font-bold tabular-nums text-[#231e1a]"
                 title={currentTier.title}
               >
-                <span
-                  key={activeScoreFloater ? `score-${activeScoreFloater.id}` : "score-idle"}
-                  className={activeScoreFloater ? "animate-score-bump inline-block" : "inline-block"}
-                >
-                  {displayedScore}
-                </span>
-                <span className="ml-0.5 text-[10px] font-semibold text-[#7c6d5f] lg:text-xs">pts</span>
                 {activeScoreFloater && (
                   <span
                     key={activeScoreFloater.id}
                     aria-hidden="true"
                     data-testid="stamp-score-floater"
-                    className={`animate-score-stamp-down pointer-events-none absolute right-0 top-1/2 z-30 -translate-y-1/2 inline-flex items-baseline gap-1 whitespace-nowrap font-extrabold tracking-tight ${
-                      activeScoreFloater.tone === "cross"
-                        ? "text-[#d98a16]"
-                        : activeScoreFloater.tone === "combo"
-                          ? "text-[#b8371c]"
-                          : activeScoreFloater.tone === "par"
-                            ? "text-[#1f7a52]"
-                            : "text-[#9e3b24]"
-                    }`}
+                    className="mr-1.5 inline-flex h-[1.15em] overflow-hidden leading-[1.15em]"
                   >
-                    <span className="font-mono text-xl leading-none sm:text-2xl">
+                    <span
+                      className={`animate-score-roll-in inline-block font-mono font-bold leading-[1.15em] ${
+                        activeScoreFloater.tone === "cross"
+                          ? "text-[#d98a16]"
+                          : activeScoreFloater.tone === "combo"
+                            ? "text-[#b8371c]"
+                            : activeScoreFloater.tone === "par"
+                              ? "text-[#1f7a52]"
+                              : "text-[#9e3b24]"
+                      }`}
+                    >
                       +{activeScoreFloater.points}
-                    </span>
-                    <span className="text-xs leading-none uppercase tracking-wide sm:text-sm">
-                      {activeScoreFloater.label}
                     </span>
                   </span>
                 )}
+                <span className="sr-only">{displayedScore}</span>
+                <span
+                  aria-hidden="true"
+                  data-testid="score-odometer"
+                  className="inline-flex items-center leading-[1.15em]"
+                >
+                  {String(displayedScore)
+                    .split("")
+                    .map((digit, idx, arr) => {
+                      const numeric = Number(digit);
+                      const place = arr.length - 1 - idx;
+                      return (
+                        <span
+                          key={`place-${place}`}
+                          className="inline-block h-[1.15em] overflow-hidden leading-[1.15em]"
+                        >
+                          <span
+                            className="flex flex-col transition-transform duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                            style={{ transform: `translate3d(0, -${numeric * 10}%, 0)` }}
+                          >
+                            {["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+                              <span key={d} className="block h-[1.15em] leading-[1.15em]">
+                                {d}
+                              </span>
+                            ))}
+                          </span>
+                        </span>
+                      );
+                    })}
+                </span>
+                <span className="ml-0.5 text-[10px] font-semibold leading-[1.15em] text-[#7c6d5f] lg:text-xs">
+                  pts
+                </span>
               </span>
             </div>
           </section>

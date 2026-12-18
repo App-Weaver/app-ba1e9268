@@ -292,45 +292,29 @@ body {
   animation: sheet-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* +x score stamping down onto the top pts total in one fluid motion */
-@keyframes score-stamp-down {
+/* +x score rolling vertically into place beside the odometer point total */
+@keyframes score-roll-in {
   0% {
     opacity: 0;
-    transform: translate3d(0, -18px, 0) scale(1.42);
+    transform: translate3d(0, 100%, 0);
   }
-  26% {
+  20% {
     opacity: 1;
-    transform: translate3d(0, 0px, 0) scale(1);
+    transform: translate3d(0, 0%, 0);
   }
-  72% {
+  78% {
     opacity: 1;
-    transform: translate3d(0, 1px, 0) scale(1);
+    transform: translate3d(0, 0%, 0);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, 4px, 0) scale(0.92);
+    transform: translate3d(0, -100%, 0);
   }
 }
 
-.animate-score-stamp-down {
-  animation: score-stamp-down 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.animate-score-roll-in {
+  animation: score-roll-in 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
-}
-
-@keyframes score-bump {
-  0% {
-    transform: scale(1);
-  }
-  40% {
-    transform: scale(1.16);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-.animate-score-bump {
-  animation: score-bump 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
