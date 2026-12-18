@@ -245,6 +245,14 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
 
     // Header definitions button is removed; full modal opens from the inline panel expand button
     await expect(page.getByTestId("clues-button")).toHaveCount(0);
+    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (2)");
+    // Revealing a clue costs 1 nudge; hiding/re-showing the same clue is free
+    const firstPeekBtn = inlineClues.locator('[data-testid^="inline-clue-peek-"]').first();
+    await firstPeekBtn.click();
+    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
+    await firstPeekBtn.click();
+    await firstPeekBtn.click();
+    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
     await inlineClues.getByRole("button", { name: "Expand definitions sheet" }).click();
     const cluesModal = page.getByTestId("clues-modal");
     await expect(cluesModal).toBeVisible();

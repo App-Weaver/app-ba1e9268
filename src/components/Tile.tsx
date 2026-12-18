@@ -47,7 +47,8 @@ export function Tile({
   onPointerUp,
   onPointerCancel,
 }: TileProps) {
-  const isBrass = tile.locked && (tile.intersections > 0 || isCrossPreview);
+  const isCrossPreviewLocked = tile.locked && isCrossPreview;
+  const isBrass = tile.locked && tile.intersections > 0;
   const isRiveted = Boolean(tile.riveted);
   const isSlidingTile = isDraggingLane && !tile.locked;
   const isReplaySliding = Boolean(replaySlide) && !tile.locked;
@@ -82,9 +83,11 @@ export function Tile({
         };
 
   const surfaceClass = tile.locked
-    ? isBrass
-      ? "bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] border-2 border-[#d49a3a] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(212,154,58,0.35)]"
-      : "bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] border border-[#4a4139] shadow-[inset_0_2px_6px_rgba(0,0,0,0.7)]"
+    ? isCrossPreviewLocked
+      ? "bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] border-2 border-[#9e3b24] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(158,59,36,0.4)]"
+      : isBrass
+        ? "bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] border-2 border-[#d49a3a] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(212,154,58,0.35)]"
+        : "bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] border border-[#4a4139] shadow-[inset_0_2px_6px_rgba(0,0,0,0.7)]"
     : isSelected
       ? "bg-gradient-to-b from-[#fffaf2] to-[#f0e0ca] text-[#9e3b24] border-2 border-[#9e3b24] shadow-[0_4px_0_#7d2c19,0_0_0_2px_rgba(158,59,36,0.28)]"
       : isValidHint
@@ -119,11 +122,16 @@ export function Tile({
         />
       )}
 
-      {/* Brass stud indicator on perpendicular intersections */}
-      {isBrass && (
+      {/* Stud indicator on perpendicular intersections (brown preview when selected, yellow once stamped) */}
+      {(isCrossPreviewLocked || isBrass) && (
         <span
           aria-hidden="true"
-          className="absolute right-1 bottom-1 h-2 w-2 rounded-full bg-[#e3ab44] shadow-[0_0_4px_rgba(227,171,68,0.85)]"
+          data-testid={isCrossPreviewLocked ? `tile-cross-dot-${r}-${c}` : undefined}
+          className={
+            isCrossPreviewLocked
+              ? "absolute right-1 bottom-1 h-2 w-2 rounded-full bg-[#9e3b24] shadow-[0_0_4px_rgba(158,59,36,0.85)]"
+              : "absolute right-1 bottom-1 h-2 w-2 rounded-full bg-[#e3ab44] shadow-[0_0_4px_rgba(227,171,68,0.85)]"
+          }
         />
       )}
 
@@ -133,7 +141,7 @@ export function Tile({
           <span aria-hidden="true" className="absolute top-1 left-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
           <span aria-hidden="true" className="absolute top-1 right-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
           <span aria-hidden="true" className="absolute bottom-1 left-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
-          {!isBrass && (
+          {!isBrass && !isCrossPreviewLocked && (
             <span aria-hidden="true" className="absolute right-1 bottom-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
           )}
         </>

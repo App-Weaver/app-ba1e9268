@@ -7,19 +7,40 @@ import type { GameState, SolutionClue } from "@/engine/types";
 
 interface SolutionCluesModalProps {
   state: GameState;
+  nudgesRemaining: number;
+  unlockedClueKeys: ReadonlySet<string>;
+  onUnlockClue: (key: string) => boolean;
   onClose: () => void;
 }
 
-export function SolutionCluesModal({ state, onClose }: SolutionCluesModalProps) {
+export function SolutionCluesModal({
+  state,
+  nudgesRemaining,
+  unlockedClueKeys,
+  onUnlockClue,
+  onClose,
+}: SolutionCluesModalProps) {
   const isComplete = state.status === "full_press" || state.status === "proof_sheet";
-  const [revealedKeys, setRevealedKeys] = useState<Set<string>>(() => new Set());
+  const [hiddenUnlockedKeys, setHiddenUnlockedKeys] = useState<Set<string>>(() => new Set());
 
   const clues = getSolutionClues(state.solutionGrid);
   const acrossClues = clues.filter((c) => c.direction === "across");
   const downClues = clues.filter((c) => c.direction === "down");
 
   function toggleReveal(key: string) {
-    setRevealedKeys((prev) => {
+    if (!unlockedClueKeys.has(key)) {
+      const unlocked = onUnlockClue(key);
+      if (unlocked) {
+        setHiddenUnlockedKeys((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
+      return;
+    }
+    setHiddenUnlockedKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -53,7 +74,9 @@ export function SolutionCluesModal({ state, onClose }: SolutionCluesModalProps) 
         <ul className="mt-1.5 space-y-1.5">
           {items.map((clue) => {
             const key = `${clue.direction}-${clue.index}`;
-            const showWord = isComplete || revealedKeys.has(key);
+            const isUnlocked = unlockedClueKeys.has(key);
+            const showWord = isComplete || (isUnlocked && !hiddenUnlockedKeys.has(key));
+            const canReveal = isUnlocked || nudgesRemaining > 0;
             return (
               <li
                 key={key}
@@ -75,9 +98,26 @@ export function SolutionCluesModal({ state, onClose }: SolutionCluesModalProps) 
                 {!isComplete && (
                   <button
                     type="button"
+                    data-testid={`modal-clue-peek-${key}`}
                     onClick={() => toggleReveal(key)}
-                    aria-label={showWord ? `Hide ${key} answer` : `Reveal ${key} answer`}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#dfd3c2] bg-[#faf5ec] text-[#6e6053] transition hover:bg-[#efe6d8] active:scale-95"
+                    disabled={!canReveal}
+                    title={
+                      showWord
+                        ? "Hide answer"
+                        : isUnlocked
+                          ? "Show answer"
+                          : nudgesRemaining > 0
+                            ? "Reveal answer (costs 1 nudge)"
+                            : "No nudges remaining"
+                    }
+                    aria-label={
+                      showWord
+                        ? `Hide ${key} answer`
+                        : isUnlocked
+                          ? `Show ${key} answer`
+                          : `Reveal ${key} answer (costs 1 nudge)`
+                    }
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#dfd3c2] bg-[#faf5ec] text-[#6e6053] transition hover:bg-[#efe6d8] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {showWord ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
@@ -122,7 +162,7 @@ export function SolutionCluesModal({ state, onClose }: SolutionCluesModalProps) 
         <p className="mt-0.5 text-[11px] text-[#6d5f52]">
           {isComplete
             ? "Intended 5-letter words for this press board."
-            : "Clues for the intended solution words. Tap the eye icon to peek."}
+            : `Clues for the intended solution words. Tap the eye icon to reveal (costs 1 nudge · ${nudgesRemaining} left).`}
         </p>
 
         <div className="mt-3 flex-1 space-y-3 overflow-y-auto pr-0.5">

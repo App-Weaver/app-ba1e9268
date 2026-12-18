@@ -470,6 +470,34 @@ export function LetterpressGame({
   }, []);
 
   const nudgesRemaining = Math.max(0, MAX_STANDARD_NUDGES - (state.nudgesUsed ?? 0));
+  const [unlockedCluesByBoard, setUnlockedCluesByBoard] = useState<Record<string, string[]>>({});
+  const boardClueKey = `${state.seed}:${state.variant}`;
+  const unlockedClueKeys = useMemo(
+    () => new Set(unlockedCluesByBoard[boardClueKey] ?? []),
+    [unlockedCluesByBoard, boardClueKey],
+  );
+
+  const handleUnlockClue = useCallback(
+    (clueKey: string): boolean => {
+      if (state.variant !== "standard") return false;
+      if (state.status !== "playing" && state.status !== "final_stamp") return false;
+      if (unlockedClueKeys.has(clueKey)) return true;
+      if (nudgesRemaining <= 0) {
+        audio.playReject();
+        showTempFeedback("No nudges remaining to reveal a clue (2 max).");
+        return false;
+      }
+      setUnlockedCluesByBoard((prev) => ({
+        ...prev,
+        [boardClueKey]: [...(prev[boardClueKey] ?? []), clueKey],
+      }));
+      setState((prev) => recordNudgeUsed(prev));
+      audio.playDetentTick();
+      showTempFeedback("Clue revealed (1 nudge used).");
+      return true;
+    },
+    [state.variant, state.status, unlockedClueKeys, nudgesRemaining, boardClueKey, audio, showTempFeedback],
+  );
 
   const handleNudge = useCallback(() => {
     if (state.variant !== "standard") return;
@@ -1262,6 +1290,9 @@ export function LetterpressGame({
             <InlineCluesPanel
               key={`${state.seed}:${state.variant}`}
               state={state}
+              nudgesRemaining={nudgesRemaining}
+              unlockedClueKeys={unlockedClueKeys}
+              onUnlockClue={handleUnlockClue}
               onExpandModal={() => setShowClues(true)}
             />
           )}
@@ -1460,7 +1491,13 @@ export function LetterpressGame({
       )}
 
       {showClues && state.variant === "standard" && (
-        <SolutionCluesModal state={state} onClose={() => setShowClues(false)} />
+        <SolutionCluesModal
+          state={state}
+          nudgesRemaining={nudgesRemaining}
+          unlockedClueKeys={unlockedClueKeys}
+          onUnlockClue={handleUnlockClue}
+          onClose={() => setShowClues(false)}
+        />
       )}
 
       {showScoring && (
