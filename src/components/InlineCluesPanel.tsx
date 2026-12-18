@@ -73,10 +73,10 @@ export function InlineCluesPanel({
     <section
       aria-label="Word definitions"
       data-testid="inline-clues-panel"
-      className="order-4 my-1 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs lg:order-none lg:my-0 lg:rounded-2xl lg:shadow-xs"
+      className="order-4 my-1 flex min-h-[140px] flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs lg:order-none lg:my-0 lg:min-h-0 lg:rounded-2xl lg:shadow-xs"
     >
       {/* Compact Header & Direction Tabs */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e8dece] px-2.5 py-1 lg:px-4 lg:py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#e8dece] px-2.5 py-1 lg:px-4 lg:py-2.5">
         <div className="flex items-center gap-1.5">
           <BookText className="h-3.5 w-3.5 text-[#9e3b24] lg:h-4 lg:w-4" />
           <span className="text-[11px] font-bold tracking-wider text-[#231e1a] uppercase lg:text-xs">
@@ -128,7 +128,7 @@ export function InlineCluesPanel({
       </div>
 
       {/* Scrollable Definitions List */}
-      <ul className="min-h-0 flex-1 divide-y divide-[#ede4d6] overflow-y-auto overscroll-contain px-2.5 py-1 lg:px-4 lg:py-2">
+      <ul className="min-h-0 flex-1 divide-y divide-[#ede4d6] overflow-y-auto overscroll-contain px-2.5 pt-1 pb-2 lg:px-4 lg:py-2">
         {visibleClues.map((clue) => {
           const key = `${clue.direction}-${clue.index}`;
           const isUnlocked = unlockedClueKeys.has(key);

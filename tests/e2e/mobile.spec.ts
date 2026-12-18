@@ -603,4 +603,38 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await expect(page.getByTestId("tile-0-0")).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Proof Sheet Summary" })).toHaveCount(0);
   });
+
+  test("scales cleanly at 150% larger root font size with tight tile gaps and readable definitions", async ({
+    page,
+  }) => {
+    await page.goto("/?seed=test-fixed-board");
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "24px";
+    });
+
+    // Tile gaps remain compact (fixed px, not inflated by rem)
+    const tile0Box = await page.getByTestId("tile-0-0").boundingBox();
+    const tile1Box = await page.getByTestId("tile-0-1").boundingBox();
+    expect(tile0Box).not.toBeNull();
+    expect(tile1Box).not.toBeNull();
+    if (tile0Box && tile1Box) {
+      const gap = tile1Box.x - (tile0Box.x + tile0Box.width);
+      expect(gap).toBeLessThanOrEqual(5);
+      expect(tile0Box.width).toBeGreaterThanOrEqual(48);
+    }
+
+    // Inline definitions panel stays readable and does not collapse or clip its list
+    const cluesPanel = page.getByTestId("inline-clues-panel");
+    await expect(cluesPanel).toBeVisible();
+    const cluesBox = await cluesPanel.boundingBox();
+    expect(cluesBox).not.toBeNull();
+    if (cluesBox) {
+      expect(cluesBox.height).toBeGreaterThanOrEqual(120);
+    }
+
+    // Scrolling the definitions list reaches the last clue cleanly
+    const lastClue = cluesPanel.locator("ul li").last();
+    await lastClue.scrollIntoViewIfNeeded();
+    await expect(lastClue).toBeVisible();
+  });
 });

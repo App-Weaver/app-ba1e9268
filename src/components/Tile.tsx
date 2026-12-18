@@ -111,7 +111,7 @@ export function Tile({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
       style={transformStyle}
-      className={`relative flex aspect-square w-full select-none items-center justify-center rounded-lg font-serif text-[clamp(1.35rem,6vw,1.85rem)] font-bold tracking-tight touch-none focus-visible:ring-2 focus-visible:ring-[#d49a3a] focus-visible:outline-none lg:rounded-xl lg:text-[2rem] ${tile.locked ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"} ${zIndexClass} ${surfaceClass} ${justStamped ? "animate-ink-stamp" : ""}`}
+      className={`relative flex aspect-square w-full select-none items-center justify-center rounded-lg font-serif text-[clamp(1.25rem,min(1.85rem,11cqi),2rem)] font-bold tracking-tight touch-none focus-visible:ring-2 focus-visible:ring-[#d49a3a] focus-visible:outline-none lg:rounded-xl lg:text-[min(2rem,11cqi)] ${tile.locked ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"} ${zIndexClass} ${surfaceClass} ${justStamped ? "animate-ink-stamp" : ""}`}
     >
       <span className="leading-none">{tile.letter}</span>
 
