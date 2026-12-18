@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { Calculator, Flag, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
 import type { GameStatus, GameVariant, ValidWord } from "@/engine/types";
 
@@ -9,8 +9,6 @@ export interface StampScoreFloater {
   readonly label: string;
   readonly points: number;
   readonly tone: "word" | "cross" | "combo" | "par";
-  readonly offsetX: number;
-  readonly delayMs: number;
 }
 
 interface StampBarProps {
@@ -28,7 +26,7 @@ interface StampBarProps {
   feedbackText: string | null;
   aiTip: string | null;
   aiLoading: boolean;
-  scoreFloaters: readonly StampScoreFloater[];
+  activeScoreFloater: StampScoreFloater | null;
   onStamp: () => void;
   onClearSelection: () => void;
   onUndo: () => void;
@@ -55,7 +53,7 @@ export function StampBar({
   feedbackText,
   aiTip,
   aiLoading,
-  scoreFloaters,
+  activeScoreFloater,
   onStamp,
   onClearSelection,
   onUndo,
@@ -147,38 +145,33 @@ export function StampBar({
         </div>
       )}
 
-      {/* Primary Stamp / Final-Stamp row with animated +x score floaters */}
+      {/* Primary Stamp / Final-Stamp row with sequential +x score floater */}
       <div className="relative flex items-center gap-1.5">
-        {scoreFloaters.length > 0 && (
+        {activeScoreFloater && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-full z-30 flex justify-center"
+            className="pointer-events-none absolute inset-x-0 bottom-full z-30 mb-1 flex justify-center"
           >
-            {scoreFloaters.map((floater) => {
-              const toneClass =
-                floater.tone === "cross"
-                  ? "border-[#b87b22] bg-[#d49a3a] text-[#231e1a]"
-                  : floater.tone === "combo"
-                    ? "border-[#87311d] bg-[#9e3b24] text-white"
-                    : floater.tone === "par"
-                      ? "border-[#2c6b4f] bg-[#2c6b4f] text-white"
-                      : "border-[#3d352e] bg-[#231e1a] text-[#f4ede2]";
-              return (
-                <span
-                  key={floater.id}
-                  data-testid="stamp-score-floater"
-                  style={
-                    {
-                      "--fx": `${floater.offsetX}px`,
-                      animationDelay: `${floater.delayMs}ms`,
-                    } as CSSProperties
-                  }
-                  className={`animate-score-float absolute bottom-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-xs font-extrabold shadow-md ${toneClass}`}
-                >
-                  +{floater.points} {floater.label}
-                </span>
-              );
-            })}
+            <span
+              key={activeScoreFloater.id}
+              data-testid="stamp-score-floater"
+              className={`animate-score-float inline-flex items-baseline gap-1.5 whitespace-nowrap font-extrabold tracking-tight ${
+                activeScoreFloater.tone === "cross"
+                  ? "text-[#d98a16]"
+                  : activeScoreFloater.tone === "combo"
+                    ? "text-[#b8371c]"
+                    : activeScoreFloater.tone === "par"
+                      ? "text-[#1f7a52]"
+                      : "text-[#9e3b24]"
+              }`}
+            >
+              <span className="font-mono text-2xl leading-none sm:text-3xl">
+                +{activeScoreFloater.points}
+              </span>
+              <span className="text-sm leading-none uppercase tracking-wide sm:text-base">
+                {activeScoreFloater.label}
+              </span>
+            </span>
           </div>
         )}
         {isComplete ? (

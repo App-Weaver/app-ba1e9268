@@ -292,28 +292,37 @@ body {
   animation: sheet-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Floating +x score chips rising out of the Stamp button */
+/* Floating +x score text rising out of the Stamp button in one fluid motion */
 @keyframes score-float-up {
   0% {
     opacity: 0;
-    transform: translate3d(var(--fx, 0px), 8px, 0) scale(0.84);
+    transform: translate3d(0, 6px, 0) scale(0.92);
   }
-  18% {
+  15% {
     opacity: 1;
-    transform: translate3d(var(--fx, 0px), -14px, 0) scale(1.04);
   }
-  75% {
+  78% {
     opacity: 1;
-    transform: translate3d(var(--fx, 0px), -48px, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--fx, 0px), -68px, 0) scale(0.92);
+    transform: translate3d(0, -84px, 0) scale(1.06);
   }
 }
 
 .animate-score-float {
-  animation: score-float-up 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: score-float-up 820ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  text-shadow:
+    0 2px 10px rgba(20, 14, 10, 0.45),
+    0 1px 2px rgba(20, 14, 10, 0.35),
+    0 0 1px rgba(255, 250, 242, 0.85);
+  will-change: transform, opacity;
+}
+
+:root[data-theme="midnight"] .animate-score-float {
+  text-shadow:
+    0 3px 12px rgba(0, 0, 0, 0.85),
+    0 1px 3px rgba(0, 0, 0, 0.75);
 }
 
 @media (prefers-reduced-motion: reduce) {

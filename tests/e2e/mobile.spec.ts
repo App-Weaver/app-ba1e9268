@@ -264,7 +264,18 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await expect(page.getByTestId("stamp-word-button")).toContainText("Stamp CRANE");
     await expect(page.getByTestId("stamp-word-button")).not.toContainText("5A");
     await page.getByTestId("stamp-word-button").click();
-    await expect(page.getByTestId("stamp-score-floater").first()).toBeVisible();
+    const floater = page.getByTestId("stamp-score-floater");
+    await expect(floater).toHaveCount(1);
+    await expect(floater).toBeVisible();
+    const floaterStyles = await floater.evaluate((el) => {
+      const style = window.getComputedStyle(el);
+      return {
+        hasPillClass: el.className.includes("rounded-full"),
+        textShadow: style.textShadow,
+      };
+    });
+    expect(floaterStyles.hasPillClass).toBe(false);
+    expect(floaterStyles.textShadow).not.toBe("none");
 
     await expect(page.getByTestId("proof-score-breakdown")).toBeVisible();
     await expect(page.getByTestId("replay-solution-button")).toBeVisible();

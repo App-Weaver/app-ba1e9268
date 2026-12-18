@@ -106,7 +106,8 @@ export function LetterpressGame({
   const [shakeLevel, setShakeLevel] = useState<"none" | "sm" | "lg">("none");
   const [recentlyStampedKeys, setRecentlyStampedKeys] = useState<Set<string>>(() => new Set());
   const [bursts, setBursts] = useState<BurstEvent[]>([]);
-  const [scoreFloaters, setScoreFloaters] = useState<StampScoreFloater[]>([]);
+  const [scoreFloaterQueue, setScoreFloaterQueue] = useState<StampScoreFloater[]>([]);
+  const activeScoreFloater = scoreFloaterQueue[0] ?? null;
 
   const burstIdRef = useRef(0);
   const floaterIdRef = useRef(0);
@@ -121,6 +122,15 @@ export function LetterpressGame({
     Boolean(user),
   );
   const activeMetaStats = modeStats[state.variant];
+
+  // Advance floating +x score text one item at a time in sync with the 820ms fluid animation
+  useEffect(() => {
+    if (!activeScoreFloater) return;
+    const timer = window.setTimeout(() => {
+      setScoreFloaterQueue((prev) => prev.slice(1));
+    }, 820);
+    return () => window.clearTimeout(timer);
+  }, [activeScoreFloater]);
 
   // Prompt to install the standalone PWA once the player has solved 5 puzzles
   useEffect(() => {
@@ -336,7 +346,7 @@ export function LetterpressGame({
     const isFullPress = res.state.status === "full_press";
     triggerStampJuice(res.record.coords, res.record.multiplier, isFullPress);
 
-    // Spawn staggered floating +x score chips rising out of the Stamp button for word + each earned bonus
+    // Queue floating +x score popups to animate one at a time out of the Stamp button
     const chips: Array<{ label: string; points: number; tone: StampScoreFloater["tone"] }> = [
       { label: res.record.word, points: res.record.basePoints, tone: "word" },
     ];
@@ -361,20 +371,13 @@ export function LetterpressGame({
         tone: "par",
       });
     }
-    const spreadStep = chips.length > 1 ? 74 : 0;
-    const spawned: StampScoreFloater[] = chips.map((chip, idx) => ({
+    const spawned: StampScoreFloater[] = chips.map((chip) => ({
       id: ++floaterIdRef.current,
       label: chip.label,
       points: chip.points,
       tone: chip.tone,
-      offsetX: Math.round((idx - (chips.length - 1) / 2) * spreadStep),
-      delayMs: idx * 140,
     }));
-    const spawnedIds = new Set(spawned.map((f) => f.id));
-    setScoreFloaters((prev) => [...prev, ...spawned]);
-    window.setTimeout(() => {
-      setScoreFloaters((prev) => prev.filter((f) => !spawnedIds.has(f.id)));
-    }, 1350 + spawned.length * 140);
+    setScoreFloaterQueue((prev) => [...prev, ...spawned]);
 
     if (isFullPress) {
       audio.playFullPress();
@@ -1111,7 +1114,7 @@ export function LetterpressGame({
               feedbackText={feedbackText}
               aiTip={aiTip}
               aiLoading={aiLoading}
-              scoreFloaters={scoreFloaters}
+              activeScoreFloater={activeScoreFloater}
               onStamp={handleStamp}
               onClearSelection={() => setSelectedCoords([])}
               onUndo={handleUndo}
