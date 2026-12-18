@@ -248,6 +248,33 @@ export function LetterpressGame({
   const selectedWord: ValidWord | null =
     selectedValidation && selectedValidation.valid ? selectedValidation.word : null;
 
+  // Gently highlight crossing words/tiles whenever the selected word earns a Cross-Stamp Bonus
+  const crossingHighlightKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (!selectedWord || selectedWord.crossStampBonus <= 0) return keys;
+    const perpAxis = selectedWord.axis === "row" ? "col" : "row";
+    const selectedSet = new Set(selectedWord.coords.map((pt) => `${pt.r},${pt.c}`));
+
+    // Highlight every previously stamped perpendicular word that intersects this selection
+    for (const sw of state.stampedWords) {
+      if (sw.axis !== perpAxis) continue;
+      if (sw.coords.some((pt) => selectedSet.has(`${pt.r},${pt.c}`))) {
+        for (const pt of sw.coords) {
+          keys.add(`${pt.r},${pt.c}`);
+        }
+      }
+    }
+
+    // Also highlight any perpendicular locked / riveted anchor tile directly crossed by this selection
+    for (const pt of selectedWord.coords) {
+      const tile = state.grid[pt.r]?.[pt.c];
+      if (tile?.locked && (tile.lockedAxes.includes(perpAxis) || tile.lockedAxes.length === 0)) {
+        keys.add(`${pt.r},${pt.c}`);
+      }
+    }
+    return keys;
+  }, [selectedWord, state.stampedWords, state.grid]);
+
   const selectedLetters = useMemo(
     () => selectedCoords.map(({ r, c }) => state.grid[r][c].letter).join(""),
     [state.grid, selectedCoords],
@@ -966,31 +993,9 @@ export function LetterpressGame({
               </span>
               <span
                 data-testid="score-total"
-                className="inline-flex items-center font-mono font-bold tabular-nums text-[#231e1a]"
+                className="relative inline-flex items-center font-mono font-bold tabular-nums text-[#231e1a]"
                 title={currentTier.title}
               >
-                {activeScoreFloater && (
-                  <span
-                    key={activeScoreFloater.id}
-                    aria-hidden="true"
-                    data-testid="stamp-score-floater"
-                    className="mr-1.5 inline-flex h-[1.15em] overflow-hidden leading-[1.15em]"
-                  >
-                    <span
-                      className={`animate-score-roll-in inline-block font-mono font-bold leading-[1.15em] ${
-                        activeScoreFloater.tone === "cross"
-                          ? "text-[#d98a16]"
-                          : activeScoreFloater.tone === "combo"
-                            ? "text-[#b8371c]"
-                            : activeScoreFloater.tone === "par"
-                              ? "text-[#1f7a52]"
-                              : "text-[#9e3b24]"
-                      }`}
-                    >
-                      +{activeScoreFloater.points}
-                    </span>
-                  </span>
-                )}
                 <span className="sr-only">{displayedScore}</span>
                 <span
                   aria-hidden="true"
@@ -1024,6 +1029,28 @@ export function LetterpressGame({
                 <span className="ml-0.5 text-[10px] font-semibold leading-[1.15em] text-[#7c6d5f] lg:text-xs">
                   pts
                 </span>
+                {activeScoreFloater && (
+                  <span
+                    key={activeScoreFloater.id}
+                    aria-hidden="true"
+                    data-testid="stamp-score-floater"
+                    className="pointer-events-none absolute top-full right-0 z-40 mt-0.5 inline-flex h-[1.2em] overflow-hidden leading-[1.2em]"
+                  >
+                    <span
+                      className={`animate-score-roll-in inline-block whitespace-nowrap font-mono font-bold leading-[1.2em] ${
+                        activeScoreFloater.tone === "cross"
+                          ? "text-[#d98a16]"
+                          : activeScoreFloater.tone === "combo"
+                            ? "text-[#b8371c]"
+                            : activeScoreFloater.tone === "par"
+                              ? "text-[#1f7a52]"
+                              : "text-[#9e3b24]"
+                      }`}
+                    >
+                      +{activeScoreFloater.points}
+                    </span>
+                  </span>
+                )}
               </span>
             </div>
           </section>
@@ -1035,6 +1062,7 @@ export function LetterpressGame({
               grid={replayActive ? replayGrid : state.grid}
               validWords={replayActive ? [] : state.validWords}
               selectedCoords={replayActive ? [] : selectedCoords}
+              crossingHighlightKeys={replayActive ? undefined : crossingHighlightKeys}
               recentlyStampedKeys={replayActive ? new Set() : recentlyStampedKeys}
               dragState={dragState}
               nudgeHint={replayActive ? replayHighlight : nudgeHint}
@@ -1223,26 +1251,48 @@ export function LetterpressGame({
                   {state.totalIntersections} cross-lock{state.totalIntersections === 1 ? "" : "s"}
                 </span>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+              <div className="min-h-0 flex-1 overflow-y-auto">
                 {state.stampedWords.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {state.stampedWords.map((sw, idx) => (
-                      <span
-                        key={`${sw.word}-${idx}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#e3d7c6] bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#231e1a]"
-                      >
-                        <span>{sw.word}</span>
-                        {sw.perpendicularCrossCount > 0 && (
-                          <span className="rounded bg-[#d49a3a]/25 px-1 text-[10px] text-[#7d5111]">
-                            {sw.perpendicularCrossCount}×
+                  <ul className="divide-y divide-[#ede4d6]">
+                    {[...state.stampedWords].reverse().map((sw, revIdx) => {
+                      const orderNum = state.stampedWords.length - revIdx;
+                      return (
+                        <li
+                          key={`${sw.word}-${orderNum}`}
+                          data-testid="impossible-stamped-word-row"
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-[10px] text-[#8a7a6b]">#{orderNum}</span>
+                              <span className="font-mono font-bold tracking-wide text-[#231e1a]">
+                                {sw.word}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[10px] text-[#6e6053]">
+                              <span>Word +{sw.basePoints}</span>
+                              {sw.crossStampBonus > 0 && (
+                                <span className="font-semibold text-[#9a6310]">
+                                  · Cross ({sw.perpendicularCrossCount}×) +{sw.crossStampBonus}
+                                </span>
+                              )}
+                              {sw.comboBonus > 0 && (
+                                <span className="font-semibold text-[#9e3b24]">
+                                  · Combo ({sw.comboCount}×) +{sw.comboBonus}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-mono text-xs font-extrabold text-[#231e1a]">
+                            +{sw.points}
+                            <span className="ml-0.5 text-[10px] font-semibold text-[#7c6d5f]">pts</span>
                           </span>
-                        )}
-                        <span className="text-[10px] font-normal text-[#7c6d5f]">+{sw.points}</span>
-                      </span>
-                    ))}
-                  </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 ) : (
-                  <p className="text-xs leading-relaxed text-[#7c6d5f]">
+                  <p className="px-2.5 py-2 text-xs leading-relaxed text-[#7c6d5f]">
                     Slide rows or columns to form 3–5 letter words, then tap glowing letters to stamp.
                   </p>
                 )}
@@ -1252,31 +1302,73 @@ export function LetterpressGame({
 
           <section
             aria-label="Stamped words and shortcuts"
-            className="hidden shrink-0 flex-col gap-2 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-3.5 shadow-xs lg:flex"
+            className={`hidden flex-col gap-2 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-3.5 shadow-xs lg:flex ${
+              state.variant === "impossible" ? "min-h-0 flex-1" : "shrink-0"
+            }`}
           >
-            <div className="flex items-center justify-between text-[11px] font-bold tracking-wider text-[#6e6053] uppercase">
+            <div className="flex shrink-0 items-center justify-between text-[11px] font-bold tracking-wider text-[#6e6053] uppercase">
               <span>Stamped Words ({state.stampedWords.length})</span>
               <span className="font-mono text-[10px] font-normal text-[#8a7a6b]">
                 {state.totalIntersections} cross-lock{state.totalIntersections === 1 ? "" : "s"}
               </span>
             </div>
             {state.stampedWords.length > 0 ? (
-              <div className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto">
-                {state.stampedWords.map((sw, idx) => (
-                  <span
-                    key={`${sw.word}-${idx}`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#e3d7c6] bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#231e1a]"
-                  >
-                    <span>{sw.word}</span>
-                    {sw.multiplier > 1 && (
-                      <span className="rounded bg-[#d49a3a]/25 px-1 text-[10px] text-[#7d5111]">
-                        {sw.multiplier}×
-                      </span>
-                    )}
-                    <span className="text-[10px] font-normal text-[#7c6d5f]">+{sw.points}</span>
-                  </span>
-                ))}
-              </div>
+              state.variant === "impossible" ? (
+                <ul className="min-h-0 flex-1 divide-y divide-[#ede4d6] overflow-y-auto rounded-xl border border-[#e8dece] bg-white/70">
+                  {[...state.stampedWords].reverse().map((sw, revIdx) => {
+                    const orderNum = state.stampedWords.length - revIdx;
+                    return (
+                      <li
+                        key={`${sw.word}-${orderNum}`}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10px] text-[#8a7a6b]">#{orderNum}</span>
+                            <span className="font-mono font-bold tracking-wide text-[#231e1a]">
+                              {sw.word}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[10px] text-[#6e6053]">
+                            <span>Word +{sw.basePoints}</span>
+                            {sw.crossStampBonus > 0 && (
+                              <span className="font-semibold text-[#9a6310]">
+                                · Cross ({sw.perpendicularCrossCount}×) +{sw.crossStampBonus}
+                              </span>
+                            )}
+                            {sw.comboBonus > 0 && (
+                              <span className="font-semibold text-[#9e3b24]">
+                                · Combo ({sw.comboCount}×) +{sw.comboBonus}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono text-xs font-extrabold text-[#231e1a]">
+                          +{sw.points}
+                          <span className="ml-0.5 text-[10px] font-semibold text-[#7c6d5f]">pts</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto">
+                  {state.stampedWords.map((sw, idx) => (
+                    <span
+                      key={`${sw.word}-${idx}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#e3d7c6] bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#231e1a]"
+                    >
+                      <span>{sw.word}</span>
+                      {sw.multiplier > 1 && (
+                        <span className="rounded bg-[#d49a3a]/25 px-1 text-[10px] text-[#7d5111]">
+                          {sw.multiplier}×
+                        </span>
+                      )}
+                      <span className="text-[10px] font-normal text-[#7c6d5f]">+{sw.points}</span>
+                    </span>
+                  ))}
+                </div>
+              )
             ) : (
               <p className="text-xs text-[#7c6d5f]">
                 Drag any unlocked row or column to Skip-Wrap tiles, then click glowing letters to stamp.

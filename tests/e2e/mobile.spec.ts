@@ -274,8 +274,8 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     ]);
     expect(floaterBox).not.toBeNull();
     expect(odometerBox).not.toBeNull();
-    expect((floaterBox?.x ?? 0) + (floaterBox?.width ?? 0)).toBeLessThanOrEqual(
-      (odometerBox?.x ?? 0) + 1,
+    expect(floaterBox?.y ?? 0).toBeGreaterThanOrEqual(
+      (odometerBox?.y ?? 0) + (odometerBox?.height ?? 0) - 2,
     );
     const floaterStyles = await floater.evaluate((el) => {
       const style = window.getComputedStyle(el);
