@@ -168,9 +168,13 @@ export async function POST(request: Request) {
   const seed = typeof body.seed === "string" ? body.seed.trim().slice(0, 64) : "";
   const mode = body.mode === "practice" ? "practice" : "daily";
   const difficulty =
-    body.difficulty === "apprentice" || body.difficulty === "master"
+    body.difficulty === "standard" ||
+    body.difficulty === "impossible" ||
+    body.difficulty === "apprentice" ||
+    body.difficulty === "journeyman" ||
+    body.difficulty === "master"
       ? body.difficulty
-      : "journeyman";
+      : "standard";
   const medal =
     body.medal === "gold" || body.medal === "silver" || body.medal === "bronze"
       ? body.medal

@@ -10,34 +10,26 @@ import {
   generateShareGrid,
   generateShareText,
 } from "@/engine/engine";
-import {
-  DIFFICULTY_PRESETS,
-  type GameState,
-  type PracticeDifficulty,
-} from "@/engine/types";
+import type { GameState } from "@/engine/types";
 import { loadSavedPlayerName, savePlayerName } from "@/hooks/usePersistence";
 import { getClosestMilestone, getCurrentTier, type PressMetaStats } from "@/lib/mastery";
 
 interface ProofSheetModalProps {
   state: GameState;
   metaStats: PressMetaStats;
-  practiceDifficulty: PracticeDifficulty;
   defaultPlayerName?: string;
   autoPostedAs?: string | null;
-  onSelectDifficulty: (diff: PracticeDifficulty) => void;
   onStartReplay: () => void;
   onOpenClues: () => void;
   onClose: () => void;
-  onPlayAgain: (diff?: PracticeDifficulty) => void;
+  onPlayAgain: () => void;
 }
 
 export function ProofSheetModal({
   state,
   metaStats,
-  practiceDifficulty,
   defaultPlayerName,
   autoPostedAs,
-  onSelectDifficulty,
   onStartReplay,
   onOpenClues,
   onClose,
@@ -137,7 +129,7 @@ export function ProofSheetModal({
           playerName: trimmed,
           seed: state.seed,
           mode: state.mode,
-          difficulty: state.difficulty ?? practiceDifficulty,
+          difficulty: state.variant,
           medal,
           score: state.score,
           slidesUsed: state.slidesUsed,
@@ -188,10 +180,13 @@ export function ProofSheetModal({
           <X className="h-4 w-4" />
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <p className="text-[11px] font-bold tracking-[0.18em] text-[#9e3b24] uppercase">
             {isFullPress ? "Full Press Edition" : "Proof Sheet"}
           </p>
+          <span className="rounded-full border border-[#d6c9b8] bg-[#efe6d8] px-2 py-0.5 text-[10px] font-bold uppercase text-[#5e5145]">
+            {state.variant === "impossible" ? "Impossible" : "Standard"}
+          </span>
           {isFullPress && (
             <span
               data-testid="proof-medal"
@@ -233,12 +228,41 @@ export function ProofSheetModal({
           </div>
         </div>
 
-        {isFullPress && (
-          <div className="mt-2 flex items-center justify-between rounded-lg bg-[#d49a3a]/15 px-3 py-1.5 text-[11px] font-semibold text-[#7d5111]">
-            <span>Full Press +{state.fullPressBonus}</span>
-            <span>Unused Slides +{state.unusedSlidesBonus}</span>
-          </div>
-        )}
+        {/* Itemized Score Breakdown */}
+        <div
+          data-testid="proof-score-breakdown"
+          className="mt-2.5 rounded-xl border border-[#dfd3c2] bg-white/80 p-2.5 text-xs"
+        >
+          <p className="text-[10px] font-bold tracking-[0.14em] text-[#766658] uppercase">
+            Score Breakdown
+          </p>
+          <dl className="mt-1.5 space-y-1">
+            <div className="flex items-center justify-between text-[#4a3e33]">
+              <dt>
+                Base Words ({state.stampedWords.length})
+              </dt>
+              <dd className="font-mono font-semibold">+{state.baseScoreTotal}</dd>
+            </div>
+            <div className="flex items-center justify-between text-[#4a3e33]">
+              <dt>Cross-Stamp Bonuses</dt>
+              <dd className="font-mono font-semibold text-[#b87b22]">+{state.crossBonusTotal}</dd>
+            </div>
+            <div className="flex items-center justify-between text-[#4a3e33]">
+              <dt>Combo Bonuses</dt>
+              <dd className="font-mono font-semibold text-[#9e3b24]">+{state.comboBonusTotal}</dd>
+            </div>
+            <div className="flex items-center justify-between text-[#4a3e33]">
+              <dt>
+                Par Bonus {isFullPress ? `(${parDelta})` : "(Partial)"}
+              </dt>
+              <dd className="font-mono font-semibold">+{state.parBonus}</dd>
+            </div>
+            <div className="flex items-center justify-between border-t border-[#e7dccb] pt-1 font-bold text-[#231e1a]">
+              <dt>Total Score</dt>
+              <dd className="font-mono">{state.score}</dd>
+            </div>
+          </dl>
+        </div>
 
         {/* Spoiler-free 5x5 emoji proof grid */}
         <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#dfd3c2] bg-[#f3eadc] p-3">
@@ -270,7 +294,9 @@ export function ProofSheetModal({
         </div>
 
         {/* Post-Run Solution Replay & Crossword Definitions */}
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
+        <div
+          className={`mt-2.5 grid gap-2 ${state.variant === "standard" ? "grid-cols-2" : "grid-cols-1"}`}
+        >
           <button
             type="button"
             data-testid="replay-solution-button"
@@ -281,15 +307,17 @@ export function ProofSheetModal({
             <Play className="h-3.5 w-3.5 text-[#9e3b24]" />
             <span>Replay Solution</span>
           </button>
-          <button
-            type="button"
-            data-testid="proof-clues-button"
-            onClick={onOpenClues}
-            className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2.5 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-[0.98]"
-          >
-            <BookText className="h-3.5 w-3.5 text-[#b87b22]" />
-            <span>Word Clues</span>
-          </button>
+          {state.variant === "standard" && (
+            <button
+              type="button"
+              data-testid="proof-clues-button"
+              onClick={onOpenClues}
+              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2.5 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-[0.98]"
+            >
+              <BookText className="h-3.5 w-3.5 text-[#b87b22]" />
+              <span>Word Clues</span>
+            </button>
+          )}
         </div>
 
         {critique && (
@@ -363,36 +391,14 @@ export function ProofSheetModal({
           <p className="mt-1 text-[11px] text-[#6d5f52]">{milestone.remainingText}</p>
         </div>
 
-        {/* Practice Difficulty Preset selector + Frictionless 1-tap Play Again (<300ms) */}
-        <div className="mt-3 grid grid-cols-3 gap-1.5">
-          {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
-            const preset = DIFFICULTY_PRESETS[tierId];
-            const active = practiceDifficulty === tierId;
-            return (
-              <button
-                key={tierId}
-                type="button"
-                onClick={() => onSelectDifficulty(tierId)}
-                className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold transition active:scale-[0.98] ${
-                  active
-                    ? "border-[#231e1a] bg-[#231e1a] text-[#f4ede2]"
-                    : "border-[#d6c9b8] bg-white/70 text-[#5e5145] hover:bg-[#efe6d8]"
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-
         <button
           type="button"
           data-testid="play-again-button"
-          onClick={() => onPlayAgain(practiceDifficulty)}
-          className="mt-2.5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
+          onClick={() => onPlayAgain()}
+          className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
         >
           <RefreshCw className="h-4 w-4" />
-          <span>Play Again ({DIFFICULTY_PRESETS[practiceDifficulty].label})</span>
+          <span>Play Again ({state.variant === "impossible" ? "Impossible" : "Standard"})</span>
         </button>
       </div>
     </div>

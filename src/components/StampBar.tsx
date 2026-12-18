@@ -1,12 +1,17 @@
 "use client";
 
-import { Check, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
-import type { GameStatus, ValidWord } from "@/engine/types";
+import { useState } from "react";
+import { Check, Flag, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
+import type { GameStatus, GameVariant, ValidWord } from "@/engine/types";
 
 interface StampBarProps {
   status: GameStatus;
+  variant: GameVariant;
+  lockedCount: number;
   slidesUsed: number;
   parSlides: number;
+  stampCombo: number;
+  nudgesRemaining: number;
   selectedWord: ValidWord | null;
   selectedLetters: string;
   validWordsCount: number;
@@ -27,8 +32,12 @@ interface StampBarProps {
 
 export function StampBar({
   status,
+  variant,
+  lockedCount,
   slidesUsed,
   parSlides,
+  stampCombo,
+  nudgesRemaining,
   selectedWord,
   selectedLetters,
   validWordsCount,
@@ -46,13 +55,50 @@ export function StampBar({
   onNewPractice,
   onOpenProofSheet,
 }: StampBarProps) {
+  const [confirmingFinish, setConfirmingFinish] = useState(false);
   const isComplete = status === "full_press" || status === "proof_sheet";
-  const showEarlyPrint = status === "final_stamp" || slidesUsed >= parSlides;
+  const isImpossible = variant === "impossible";
+  const showStandardEarlyPrint = !isImpossible && (status === "final_stamp" || slidesUsed >= parSlides);
 
   return (
     <section className="order-5 flex w-full shrink-0 flex-col gap-1.5 lg:order-none lg:gap-2">
+      {/* Confirmation bar for early Finish Proof Sheet in Impossible mode */}
+      {confirmingFinish && !isComplete && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm finish proof sheet"
+          data-testid="finish-confirm-bar"
+          className="animate-notice-in flex items-center justify-between gap-2 rounded-xl border border-[#9e3b24]/40 bg-[#faf5ec] px-3 py-1.5 text-xs text-[#231e1a] shadow-xs"
+        >
+          <span className="leading-snug">
+            Finish early with <strong>{lockedCount}/25</strong> locked? (0 Par Bonus)
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="finish-confirm-cancel"
+              onClick={() => setConfirmingFinish(false)}
+              className="rounded-lg border border-[#d6c9b8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#5e5145] hover:bg-[#efe6d8]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-testid="finish-confirm-yes"
+              onClick={() => {
+                setConfirmingFinish(false);
+                onFinishProofSheet();
+              }}
+              className="rounded-lg bg-[#9e3b24] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#87311d]"
+            >
+              Finish
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Compact inline feedback or AI tip banner */}
-      {(feedbackText || aiTip) && (
+      {!confirmingFinish && (feedbackText || aiTip) && (
         <div
           role="status"
           className="animate-notice-in flex items-center justify-between gap-2 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 py-1 text-xs text-[#4a3e33]"
@@ -98,28 +144,38 @@ export function StampBar({
               <Stamp className="h-4 w-4 shrink-0" />
               {selectedWord ? (
                 <span className="flex items-center gap-1.5 truncate">
-                  <span>Stamp {selectedWord.word}</span>
-                  {selectedWord.multiplier > 1 && (
-                    <span className="rounded bg-[#d49a3a] px-1.5 py-0.5 text-[11px] font-extrabold text-[#231e1a]">
-                      {selectedWord.multiplier}×
+                  <span>
+                    Stamp {selectedWord.clueLabel ? `${selectedWord.clueLabel} ` : ""}
+                    {selectedWord.word}
+                  </span>
+                  {selectedWord.crossStampBonus > 0 && (
+                    <span className="rounded bg-[#d49a3a] px-1.5 py-0.5 text-[10px] font-extrabold text-[#231e1a]">
+                      +{selectedWord.crossStampBonus} X
+                    </span>
+                  )}
+                  {selectedWord.comboBonus > 0 && (
+                    <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                      {stampCombo + 1}×
                     </span>
                   )}
                   <span className="font-mono text-xs opacity-90">+{selectedWord.totalPoints}</span>
                 </span>
               ) : selectedLetters.length > 0 ? (
                 <span className="truncate">
-                  {selectedLetters} — select 2–5 letter word
+                  {selectedLetters} — {isImpossible ? "select 2–5 letter word" : "select an aligned clue"}
                 </span>
               ) : (
                 <span className="truncate">
                   {validWordsCount > 0
-                    ? `${validWordsCount} aligned ${validWordsCount === 1 ? "word" : "words"} • Tap glint`
-                    : "Slide rows or columns to form words"}
+                    ? `${validWordsCount} aligned ${validWordsCount === 1 ? (isImpossible ? "word" : "clue") : isImpossible ? "words" : "clues"} • Tap glint`
+                    : isImpossible
+                      ? "Slide rows or columns to form words"
+                      : "Slide rows or columns to align clues"}
                 </span>
               )}
             </button>
 
-            {showEarlyPrint && (
+            {showStandardEarlyPrint && (
               <button
                 type="button"
                 data-testid="finish-proof-sheet"
@@ -131,7 +187,7 @@ export function StampBar({
               </button>
             )}
 
-            {selectedLetters.length > 0 && !showEarlyPrint && (
+            {selectedLetters.length > 0 && !showStandardEarlyPrint && (
               <button
                 type="button"
                 onClick={onClearSelection}
@@ -166,19 +222,32 @@ export function StampBar({
           className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
         >
           <Check className="h-3.5 w-3.5 text-[#b87b22]" />
-          <span>Words ({validWordsCount})</span>
+          <span>{isImpossible ? "Words" : "Clues"} ({validWordsCount})</span>
         </button>
 
-        <button
-          type="button"
-          data-testid="nudge-button"
-          onClick={onNudge}
-          disabled={isComplete}
-          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
-        >
-          <Lightbulb className="h-3.5 w-3.5 text-[#b87b22]" />
-          <span>Nudge</span>
-        </button>
+        {isImpossible ? (
+          <button
+            type="button"
+            data-testid="finish-proof-sheet"
+            onClick={() => setConfirmingFinish((prev) => !prev)}
+            disabled={isComplete}
+            className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+          >
+            <Flag className="h-3.5 w-3.5 text-[#9e3b24]" />
+            <span>Finish</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-testid="nudge-button"
+            onClick={onNudge}
+            disabled={isComplete || nudgesRemaining <= 0}
+            className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+          >
+            <Lightbulb className="h-3.5 w-3.5 text-[#b87b22]" />
+            <span>Nudge ({nudgesRemaining})</span>
+          </button>
+        )}
 
         <button
           type="button"

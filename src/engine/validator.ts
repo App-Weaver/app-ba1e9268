@@ -2,8 +2,11 @@ import { isValidDictionaryWord } from "@/data/dictionary";
 import { skipWrapGrid } from "./skipWrap";
 import {
   BOARD_SIZE,
+  COMBO_STAMP_BONUS,
+  CROSS_STAMP_BONUSES,
   type Axis,
   type Coord,
+  type GameVariant,
   type Grid,
   type NudgeHint,
   type Tile,
@@ -16,14 +19,34 @@ export function computeIntersectionMultiplier(perpendicularCrossCount: number): 
   return 1;
 }
 
-export function computeBasePoints(wordLength: number): number {
-  if (wordLength >= 5) return 100;
-  if (wordLength === 4) return 60;
-  if (wordLength === 3) return 30;
-  return 15;
+export function computeCrossStampBonus(perpendicularCrossCount: number): number {
+  const idx = Math.min(CROSS_STAMP_BONUSES.length - 1, Math.max(0, perpendicularCrossCount));
+  return CROSS_STAMP_BONUSES[idx];
 }
 
-function buildValidWord(grid: Grid, axis: Axis, coords: readonly Coord[]): ValidWord {
+export function computeComboBonus(currentCombo: number): number {
+  return currentCombo >= 1 ? COMBO_STAMP_BONUS : 0;
+}
+
+export function computeBasePoints(
+  wordLength: number,
+  variant: GameVariant = "impossible",
+): number {
+  if (variant === "standard") return 100;
+  if (wordLength >= 5) return 400;
+  if (wordLength === 4) return 200;
+  if (wordLength === 3) return 100;
+  return 50;
+}
+
+function buildValidWord(
+  grid: Grid,
+  axis: Axis,
+  coords: readonly Coord[],
+  variant: GameVariant = "impossible",
+  stampCombo = 0,
+  clueLabel?: string,
+): ValidWord {
   const perpAxis: Axis = axis === "row" ? "col" : "row";
   let word = "";
   let unlockedCount = 0;
@@ -40,8 +63,10 @@ function buildValidWord(grid: Grid, axis: Axis, coords: readonly Coord[]): Valid
   }
 
   const multiplier = computeIntersectionMultiplier(perpendicularCrossCount);
-  const basePoints = computeBasePoints(word.length);
-  const totalPoints = basePoints * multiplier;
+  const basePoints = computeBasePoints(word.length, variant);
+  const crossStampBonus = computeCrossStampBonus(perpendicularCrossCount);
+  const comboBonus = computeComboBonus(stampCombo);
+  const totalPoints = basePoints + crossStampBonus + comboBonus;
 
   return {
     word,
@@ -51,52 +76,84 @@ function buildValidWord(grid: Grid, axis: Axis, coords: readonly Coord[]): Valid
     perpendicularCrossCount,
     multiplier,
     basePoints,
+    crossStampBonus,
+    comboBonus,
     totalPoints,
+    clueLabel,
   };
 }
 
 /**
- * Finds all currently formed valid 2-5 letter words (left-to-right or top-to-bottom)
- * that contain at least 1 unlocked tile.
+ * Finds all currently stampable words on the board:
+ * - In Standard mode (with solutionGrid): ONLY unsolved clue words aligned on their exact row/col track.
+ * - In Impossible mode: any valid 2-5 letter horizontal (L->R) or vertical (T->B) dictionary word
+ *   containing at least 1 unlocked tile.
  */
-export function findValidWords(grid: Grid): ValidWord[] {
+export function findValidWords(
+  grid: Grid,
+  variant: GameVariant = "impossible",
+  solutionGrid?: readonly (readonly string[])[],
+  stampCombo = 0,
+): ValidWord[] {
   const results: ValidWord[] = [];
 
-  // Horizontal (left-to-right)
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    for (let start = 0; start <= BOARD_SIZE - 2; start++) {
-      for (let len = 2; len <= BOARD_SIZE - start; len++) {
-        let word = "";
-        let hasUnlocked = false;
-        const coords: Coord[] = [];
-        for (let k = 0; k < len; k++) {
-          const tile = grid[r][start + k];
-          word += tile.letter;
-          if (!tile.locked) hasUnlocked = true;
-          coords.push({ r, c: start + k });
+  if (variant === "standard" && solutionGrid && solutionGrid.length === BOARD_SIZE) {
+    const targets = getSolutionTargets(solutionGrid);
+    for (const target of targets) {
+      let matches = true;
+      let hasUnlocked = false;
+      for (let i = 0; i < BOARD_SIZE; i++) {
+        const { r, c } = target.coords[i];
+        const tile = grid[r][c];
+        if (tile.letter !== target.word[i]) {
+          matches = false;
+          break;
         }
-        if (hasUnlocked && isValidDictionaryWord(word)) {
-          results.push(buildValidWord(grid, "row", coords));
+        if (!tile.locked) hasUnlocked = true;
+      }
+      if (matches && hasUnlocked) {
+        results.push(
+          buildValidWord(grid, target.axis, target.coords, "standard", stampCombo, target.clueLabel),
+        );
+      }
+    }
+  } else {
+    // Horizontal (left-to-right)
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let start = 0; start <= BOARD_SIZE - 2; start++) {
+        for (let len = 2; len <= BOARD_SIZE - start; len++) {
+          let word = "";
+          let hasUnlocked = false;
+          const coords: Coord[] = [];
+          for (let k = 0; k < len; k++) {
+            const tile = grid[r][start + k];
+            word += tile.letter;
+            if (!tile.locked) hasUnlocked = true;
+            coords.push({ r, c: start + k });
+          }
+          if (hasUnlocked && isValidDictionaryWord(word)) {
+            results.push(buildValidWord(grid, "row", coords, variant, stampCombo));
+          }
         }
       }
     }
-  }
 
-  // Vertical (top-to-bottom)
-  for (let c = 0; c < BOARD_SIZE; c++) {
-    for (let start = 0; start <= BOARD_SIZE - 2; start++) {
-      for (let len = 2; len <= BOARD_SIZE - start; len++) {
-        let word = "";
-        let hasUnlocked = false;
-        const coords: Coord[] = [];
-        for (let k = 0; k < len; k++) {
-          const tile = grid[start + k][c];
-          word += tile.letter;
-          if (!tile.locked) hasUnlocked = true;
-          coords.push({ r: start + k, c });
-        }
-        if (hasUnlocked && isValidDictionaryWord(word)) {
-          results.push(buildValidWord(grid, "col", coords));
+    // Vertical (top-to-bottom)
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      for (let start = 0; start <= BOARD_SIZE - 2; start++) {
+        for (let len = 2; len <= BOARD_SIZE - start; len++) {
+          let word = "";
+          let hasUnlocked = false;
+          const coords: Coord[] = [];
+          for (let k = 0; k < len; k++) {
+            const tile = grid[start + k][c];
+            word += tile.letter;
+            if (!tile.locked) hasUnlocked = true;
+            coords.push({ r: start + k, c });
+          }
+          if (hasUnlocked && isValidDictionaryWord(word)) {
+            results.push(buildValidWord(grid, "col", coords, variant, stampCombo));
+          }
         }
       }
     }
@@ -120,10 +177,16 @@ export type ValidationResult =
 
 /**
  * Validates a manual tile selection for stamping.
- * Rejects <2 or >5 letters, diagonals, reverse order, non-contiguous paths,
- * non-dictionary words, and already 100% locked words.
+ * - In Standard mode: requires exact-track match against an unsolved clue's word, axis, and row/col.
+ * - In Impossible mode: accepts any contiguous 2-5 letter L->R or T->B dictionary word with >= 1 unlocked tile.
  */
-export function validateSelection(grid: Grid, coords: readonly Coord[]): ValidationResult {
+export function validateSelection(
+  grid: Grid,
+  coords: readonly Coord[],
+  variant: GameVariant = "impossible",
+  solutionGrid?: readonly (readonly string[])[],
+  stampCombo = 0,
+): ValidationResult {
   if (coords.length < 2 || coords.length > 5) {
     return { valid: false, reason: "Select 2 to 5 contiguous tiles." };
   }
@@ -165,7 +228,42 @@ export function validateSelection(grid: Grid, coords: readonly Coord[]): Validat
     }
   }
 
-  const candidate = buildValidWord(grid, axis, coords);
+  if (variant === "standard" && solutionGrid && solutionGrid.length === BOARD_SIZE) {
+    const laneIndex = axis === "row" ? coords[0].r : coords[0].c;
+    const targets = getSolutionTargets(solutionGrid);
+    const matchingTarget = targets.find(
+      (t) =>
+        t.axis === axis &&
+        t.index === laneIndex &&
+        coords.length === BOARD_SIZE &&
+        coords[0].r === t.coords[0].r &&
+        coords[0].c === t.coords[0].c,
+    );
+
+    const candidate = buildValidWord(
+      grid,
+      axis,
+      coords,
+      "standard",
+      stampCombo,
+      matchingTarget?.clueLabel,
+    );
+
+    if (!matchingTarget || candidate.word !== matchingTarget.word) {
+      return {
+        valid: false,
+        reason: "Standard mode only locks words matching a clue on its exact row or column.",
+      };
+    }
+
+    if (candidate.unlockedCount === 0) {
+      return { valid: false, reason: `"${candidate.word}" is already locked.` };
+    }
+
+    return { valid: true, word: candidate };
+  }
+
+  const candidate = buildValidWord(grid, axis, coords, variant, stampCombo);
   if (!isValidDictionaryWord(candidate.word)) {
     return { valid: false, reason: `"${candidate.word}" is not in the dictionary.` };
   }
@@ -225,6 +323,7 @@ function getSolutionTargets(solutionGrid?: readonly (readonly string[])[]): Solu
 export function findAlignedSolutionWord(
   grid: Grid,
   solutionGrid?: readonly (readonly string[])[],
+  stampCombo = 0,
 ): { word: ValidWord; clueLabel: string } | null {
   const targets = getSolutionTargets(solutionGrid);
   for (const target of targets) {
@@ -241,7 +340,7 @@ export function findAlignedSolutionWord(
     }
     if (matches && hasUnlocked) {
       return {
-        word: buildValidWord(grid, target.axis, target.coords),
+        word: buildValidWord(grid, target.axis, target.coords, "standard", stampCombo, target.clueLabel),
         clueLabel: target.clueLabel,
       };
     }

@@ -41,7 +41,7 @@ test.describe("Letterpress Lock PWA & Desktop View", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/?seed=test-aligned");
+    await page.goto("/?seed=test-near-finish");
 
     // Zero page scrolling on desktop too
     const scrollInfo = await page.evaluate(() => ({
@@ -61,11 +61,11 @@ test.describe("Letterpress Lock PWA & Desktop View", () => {
     expect(cluesBox!.x).toBeGreaterThan(boardBox!.x + boardBox!.width - 4);
     expect(cluesBox!.height).toBeGreaterThanOrEqual(360);
 
-    // Desktop keyboard shortcut: click word tile then press Enter to stamp
-    await page.getByTestId("tile-0-0").click();
-    await expect(page.getByTestId("stamp-word-button")).toContainText("Stamp ");
+    // Desktop keyboard shortcut: click aligned clue tile (row 4: CRANE) then press Enter to stamp
+    await page.getByTestId("tile-4-0").click();
+    await expect(page.getByTestId("stamp-word-button")).toContainText("CRANE");
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("tile-0-0")).toHaveAttribute("data-locked", "true");
+    await expect(page.getByTestId("tile-4-0")).toHaveAttribute("data-locked", "true");
   });
 
   test("removes header install button, adds Settings with themes, combines Stats & Ledger, and prompts install after 5 solved puzzles", async ({

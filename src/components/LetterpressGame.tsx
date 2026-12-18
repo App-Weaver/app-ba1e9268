@@ -8,24 +8,31 @@ import {
   countLockedTiles,
   createGameState,
   finishProofSheet,
+  recordNudgeUsed,
   stampWord,
   undoMove,
 } from "@/engine/engine";
 import { generateBoard, getLocalDateSeed } from "@/engine/generator";
 import { skipWrapGrid } from "@/engine/skipWrap";
 import {
-  DIFFICULTY_PRESETS,
+  MAX_STANDARD_NUDGES,
   type Axis,
   type Coord,
   type GameState,
+  type GameVariant,
   type NudgeHint,
-  type PracticeDifficulty,
   type ValidWord,
 } from "@/engine/types";
 import { findAlignedSolutionWord, findBestNudge, validateSelection } from "@/engine/validator";
 import { useAudioHaptics } from "@/hooks/useAudioHaptics";
 import { useBoardGesture } from "@/hooks/useBoardGesture";
-import { getRunKey, loadSavedGame, saveGameProgress, usePersistence } from "@/hooks/usePersistence";
+import {
+  getRunKey,
+  loadActivePracticeSeed,
+  loadSavedGame,
+  saveGameProgress,
+  usePersistence,
+} from "@/hooks/usePersistence";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { getCurrentTier } from "@/lib/mastery";
 import { Board, type ReplaySlideAnimation } from "./Board";
@@ -55,10 +62,10 @@ function isValidDateSeed(value: string | null | undefined): value is string {
 function buildInitialGame(
   seed: string,
   mode: "daily" | "practice",
-  difficulty: PracticeDifficulty = "journeyman",
+  variant: GameVariant = "standard",
 ): GameState {
-  const board = generateBoard(seed, { difficulty });
-  return createGameState(board, mode);
+  const board = generateBoard(seed, { difficulty: "journeyman", variant });
+  return createGameState(board, mode, variant);
 }
 
 export function LetterpressGame({
@@ -75,9 +82,8 @@ export function LetterpressGame({
       ? "practice"
       : "daily";
 
-  const [practiceDifficulty, setPracticeDifficulty] = useState<PracticeDifficulty>("journeyman");
   const [state, setState] = useState<GameState>(() =>
-    buildInitialGame(resolvedSeed, initialMode, "journeyman"),
+    buildInitialGame(resolvedSeed, initialMode, "standard"),
   );
   const [selectedCoords, setSelectedCoords] = useState<Coord[]>([]);
   const [showProofSheet, setShowProofSheet] = useState(false);
@@ -107,12 +113,15 @@ export function LetterpressGame({
 
   const audio = useAudioHaptics();
   const { canInstall, isStandalone, promptInstall } = usePwaInstall();
-  const { metaStats, autoPostedRuns, recordCompletedRun } = usePersistence(Boolean(user));
+  const { modeStats, totalRunsAllModes, autoPostedRuns, recordCompletedRun } = usePersistence(
+    Boolean(user),
+  );
+  const activeMetaStats = modeStats[state.variant];
 
   // Prompt to install the standalone PWA once the player has solved 5 puzzles
   useEffect(() => {
     if (isStandalone || showProofSheet || showTutorial) return;
-    if (metaStats.totalRuns < 5) return;
+    if (totalRunsAllModes < 5) return;
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
@@ -127,7 +136,7 @@ export function LetterpressGame({
     return () => {
       active = false;
     };
-  }, [isStandalone, showProofSheet, showTutorial, metaStats.totalRuns]);
+  }, [isStandalone, showProofSheet, showTutorial, totalRunsAllModes]);
 
   const handleDismissInstallPrompt = useCallback(() => {
     setShowInstallPrompt(false);
@@ -148,7 +157,7 @@ export function LetterpressGame({
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      const saved = loadSavedGame(resolvedSeed, initialMode);
+      const saved = loadSavedGame(resolvedSeed, initialMode, "standard");
       hasHydratedRef.current = true;
       if (saved) {
         setState(saved);
@@ -202,8 +211,14 @@ export function LetterpressGame({
 
   const selectedValidation = useMemo(() => {
     if (selectedCoords.length === 0) return null;
-    return validateSelection(state.grid, selectedCoords);
-  }, [state.grid, selectedCoords]);
+    return validateSelection(
+      state.grid,
+      selectedCoords,
+      state.variant,
+      state.solutionGrid,
+      state.stampCombo,
+    );
+  }, [state.grid, selectedCoords, state.variant, state.solutionGrid, state.stampCombo]);
 
   const selectedWord: ValidWord | null =
     selectedValidation && selectedValidation.valid ? selectedValidation.word : null;
@@ -354,17 +369,29 @@ export function LetterpressGame({
     setShowProofSheet(true);
   }, []);
 
+  const nudgesRemaining = Math.max(0, MAX_STANDARD_NUDGES - (state.nudgesUsed ?? 0));
+
   const handleNudge = useCallback(() => {
+    if (state.variant !== "standard") return;
     if (state.status !== "playing" && state.status !== "final_stamp") return;
+    if (nudgesRemaining <= 0) {
+      showTempFeedback("No nudges remaining for this puzzle (2 max).");
+      return;
+    }
     setAiTip(null);
 
     // 1. First check if any defined solution word (shown in Definitions) is already aligned
-    const alignedSolution = findAlignedSolutionWord(state.grid, state.solutionGrid);
+    const alignedSolution = findAlignedSolutionWord(
+      state.grid,
+      state.solutionGrid,
+      state.stampCombo,
+    );
     if (alignedSolution && selectedCoords.length === 0) {
       setNudgeHint(null);
       setSelectedCoords([...alignedSolution.word.coords]);
+      setState((prev) => recordNudgeUsed(prev));
       showTempFeedback(
-        `Ready to stamp ${alignedSolution.clueLabel}: ${alignedSolution.word.word} (+${alignedSolution.word.totalPoints} pts) — tap Nudge again for a slide hint`,
+        `Ready to stamp ${alignedSolution.clueLabel}: ${alignedSolution.word.word} (+${alignedSolution.word.totalPoints} pts)`,
       );
       audio.playDetentTick();
       return;
@@ -373,21 +400,13 @@ export function LetterpressGame({
     // 2. Otherwise find the best slide toward the defined solution words
     const best = findBestNudge(state.grid, state.solutionGrid);
     if (!best) {
-      // Fallback: select any aligned valid word if no slide improves alignment
-      if (state.validWords.length > 0 && selectedCoords.length === 0) {
-        const top = state.validWords[0];
-        setNudgeHint(null);
-        setSelectedCoords([...top.coords]);
-        showTempFeedback(`Ready to stamp: ${top.word} (+${top.totalPoints} pts)`);
-        audio.playDetentTick();
-        return;
-      }
-      showTempFeedback("Try sliding an open row or column to reshuffle letters.");
+      showTempFeedback("Try sliding an open row or column to align a clue word.");
       return;
     }
 
     setSelectedCoords([]);
     setNudgeHint(best);
+    setState((prev) => recordNudgeUsed(prev));
     const laneName = best.axis === "row" ? `Row ${best.index + 1}` : `Col ${best.index + 1}`;
     const dir =
       best.axis === "row"
@@ -412,15 +431,12 @@ export function LetterpressGame({
       showTempFeedback(`Nudge: Slide ${laneName} ${dir} ${stepText} for ${best.word}`);
     }
     audio.playDetentTick();
-  }, [state, selectedCoords.length, audio, showTempFeedback]);
+  }, [state, nudgesRemaining, selectedCoords.length, audio, showTempFeedback]);
 
   const startPracticeBoard = useCallback(
-    (overrideDifficulty?: PracticeDifficulty) => {
-      const nextDiff = overrideDifficulty ?? practiceDifficulty;
-      if (overrideDifficulty) {
-        setPracticeDifficulty(overrideDifficulty);
-      }
-      const stamp = `${getLocalDateSeed()}-${nextDiff[0]}${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
+    (targetVariant?: GameVariant, forceNew = false) => {
+      const nextVariant = targetVariant ?? state.variant;
+      saveGameProgress(state);
       setSelectedCoords([]);
       setNudgeHint(null);
       setAiTip(null);
@@ -434,9 +450,22 @@ export function LetterpressGame({
       setReplayActive(false);
       setReplayPlaying(false);
       setReplayStep(0);
-      setState(buildInitialGame(stamp, "practice", nextDiff));
+
+      if (!forceNew) {
+        const activeSeed = loadActivePracticeSeed(nextVariant);
+        if (activeSeed) {
+          const saved = loadSavedGame(activeSeed, "practice", nextVariant);
+          if (saved && saved.status !== "full_press" && saved.status !== "proof_sheet") {
+            setState(saved);
+            return;
+          }
+        }
+      }
+
+      const stamp = `${getLocalDateSeed()}-${nextVariant[0]}${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
+      setState(buildInitialGame(stamp, "practice", nextVariant));
     },
-    [practiceDifficulty],
+    [state],
   );
 
   const REPLAY_PRE_SLIDE_MS = 750;
@@ -568,7 +597,9 @@ export function LetterpressGame({
   }, [replayActive, replayAnimation, replayStep, state.inverseMoves]);
 
   const loadDailyByDate = useCallback(
-    (dateSeed: string) => {
+    (dateSeed: string, variantOverride?: GameVariant) => {
+      const nextVariant = variantOverride ?? state.variant;
+      saveGameProgress(state);
       setSelectedCoords([]);
       setNudgeHint(null);
       setAiTip(null);
@@ -579,10 +610,50 @@ export function LetterpressGame({
       setReplayActive(false);
       setReplayPlaying(false);
       setReplayStep(0);
-      const saved = loadSavedGame(dateSeed, "daily");
-      setState(saved ?? buildInitialGame(dateSeed, "daily", "journeyman"));
+      const saved = loadSavedGame(dateSeed, "daily", nextVariant);
+      setState(saved ?? buildInitialGame(dateSeed, "daily", nextVariant));
     },
-    [clearReplayAnimation],
+    [clearReplayAnimation, state],
+  );
+
+  const handleSwitchVariant = useCallback(
+    (targetVariant: GameVariant) => {
+      if (targetVariant === state.variant) return;
+      saveGameProgress(state);
+      setSelectedCoords([]);
+      setNudgeHint(null);
+      setAiTip(null);
+      setFeedbackText(null);
+      setShowProofSheet(false);
+      setShowClues(false);
+      clearReplayAnimation();
+      setReplayActive(false);
+      setReplayPlaying(false);
+      setReplayStep(0);
+
+      if (state.mode === "daily") {
+        const saved = loadSavedGame(state.seed, "daily", targetVariant);
+        setState(saved ?? buildInitialGame(state.seed, "daily", targetVariant));
+        return;
+      }
+
+      if (state.seed.startsWith("test-")) {
+        setState(buildInitialGame(state.seed, "practice", targetVariant));
+        return;
+      }
+
+      const activePracticeSeed = loadActivePracticeSeed(targetVariant);
+      if (activePracticeSeed) {
+        const saved = loadSavedGame(activePracticeSeed, "practice", targetVariant);
+        if (saved) {
+          setState(saved);
+          return;
+        }
+      }
+      const stamp = `${getLocalDateSeed()}-${targetVariant[0]}${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
+      setState(buildInitialGame(stamp, "practice", targetVariant));
+    },
+    [clearReplayAnimation, state],
   );
 
   const handleSwitchMode = useCallback(
@@ -592,12 +663,13 @@ export function LetterpressGame({
         return;
       }
       if (targetMode === "practice") {
-        startPracticeBoard();
+        const forceNew = state.mode === "practice";
+        startPracticeBoard(state.variant, forceNew);
         return;
       }
-      loadDailyByDate(getLocalDateSeed());
+      loadDailyByDate(getLocalDateSeed(), state.variant);
     },
-    [startPracticeBoard, loadDailyByDate],
+    [startPracticeBoard, loadDailyByDate, state.mode, state.variant],
   );
 
   const handleRequestAiTip = useCallback(async () => {
@@ -650,7 +722,7 @@ export function LetterpressGame({
   });
 
   const lockedCount = countLockedTiles(state.grid);
-  const currentTier = getCurrentTier(metaStats);
+  const currentTier = getCurrentTier(activeMetaStats);
   const liveMedal = computeGolfMedal(state.slidesUsed, state.parSlides);
   const liveMedalLabel =
     liveMedal === "gold" ? "Gold" : liveMedal === "silver" ? "Silver" : "Bronze";
@@ -724,7 +796,7 @@ export function LetterpressGame({
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(350px,420px)] lg:gap-6">
         {/* Left Column on Desktop (flattens via display:contents on mobile) */}
         <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:justify-between lg:gap-3">
-          {/* Unified Mode + Practice Difficulty Controls */}
+          {/* Two-Tier Navigation: Daily/Practice/Archive + Standard/Impossible */}
           {!replayActive && (
             <div className="order-1 flex shrink-0 flex-col gap-1 lg:order-none lg:gap-1.5">
               <div
@@ -781,32 +853,40 @@ export function LetterpressGame({
                 </button>
               </div>
 
-              {state.mode === "practice" && (
-                <div
-                  aria-label="Practice difficulty presets"
-                  className="grid grid-cols-3 gap-1"
+              <div
+                role="tablist"
+                aria-label="Game ruleset mode"
+                className="grid grid-cols-2 gap-1 rounded-xl border border-[#dfd3c2] bg-[#faf5ec] p-0.5 lg:p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={state.variant === "standard"}
+                  data-testid="variant-standard"
+                  onClick={() => handleSwitchVariant("standard")}
+                  className={`rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] lg:py-1.5 lg:text-xs ${
+                    state.variant === "standard"
+                      ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                      : "text-[#5e5145] hover:bg-[#efe6d8]"
+                  }`}
                 >
-                  {(["apprentice", "journeyman", "master"] as const).map((tierId) => {
-                    const preset = DIFFICULTY_PRESETS[tierId];
-                    const active = (state.difficulty ?? practiceDifficulty) === tierId;
-                    return (
-                      <button
-                        key={tierId}
-                        type="button"
-                        data-testid={`difficulty-${tierId}`}
-                        onClick={() => startPracticeBoard(tierId)}
-                        className={`rounded-lg border py-0.5 text-[10px] font-bold transition active:scale-[0.98] lg:py-1 lg:text-[11px] ${
-                          active
-                            ? "border-[#231e1a] bg-[#231e1a] text-[#f4ede2]"
-                            : "border-[#dfd3c2] bg-[#faf5ec] text-[#5e5145] hover:bg-[#ece2d2]"
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                  Standard · Clues
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={state.variant === "impossible"}
+                  data-testid="variant-impossible"
+                  onClick={() => handleSwitchVariant("impossible")}
+                  className={`rounded-lg py-1 text-[11px] font-bold transition active:scale-[0.98] lg:py-1.5 lg:text-xs ${
+                    state.variant === "impossible"
+                      ? "bg-[#9e3b24] text-white shadow-2xs"
+                      : "text-[#5e5145] hover:bg-[#efe6d8]"
+                  }`}
+                >
+                  Impossible · Open
+                </button>
+              </div>
             </div>
           )}
 
@@ -856,6 +936,7 @@ export function LetterpressGame({
               nudgeHint={replayActive ? replayHighlight : nudgeHint}
               replayAnimation={replayActive ? replayAnimation : null}
               isReplaying={replayActive}
+              showTrackNumerals={state.variant === "standard"}
               shakeLevel={shakeLevel}
               bursts={bursts}
               onTilePointerDown={handleTilePointerDown}
@@ -985,8 +1066,12 @@ export function LetterpressGame({
           ) : (
             <StampBar
               status={state.status}
+              variant={state.variant}
+              lockedCount={lockedCount}
               slidesUsed={state.slidesUsed}
               parSlides={state.parSlides}
+              stampCombo={state.stampCombo}
+              nudgesRemaining={nudgesRemaining}
               selectedWord={selectedWord}
               selectedLetters={selectedLetters}
               validWordsCount={state.validWords.length}
@@ -1001,23 +1086,62 @@ export function LetterpressGame({
               onFinishProofSheet={handleFinishProofSheet}
               onNudge={handleNudge}
               onRequestAiTip={() => void handleRequestAiTip()}
-              onNewPractice={() => startPracticeBoard()}
+              onNewPractice={() => startPracticeBoard(state.variant, true)}
               onOpenProofSheet={() => setShowProofSheet(true)}
             />
           )}
         </div>
 
-        {/* Right Column on Desktop: Full-height Definitions + Stamped Words & Shortcuts */}
+        {/* Right Column on Desktop: Full-height Definitions (Standard) OR Open Dictionary Guide (Impossible) + Stamped Words */}
         <aside
           aria-label="Puzzle definitions and press log"
           data-testid="desktop-side-panel"
           className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3"
         >
-          <InlineCluesPanel
-            key={state.seed}
-            state={state}
-            onExpandModal={() => setShowClues(true)}
-          />
+          {state.variant === "standard" ? (
+            <InlineCluesPanel
+              key={`${state.seed}:${state.variant}`}
+              state={state}
+              onExpandModal={() => setShowClues(true)}
+            />
+          ) : (
+            <section
+              data-testid="impossible-scoring-card"
+              aria-label="Impossible mode scoring"
+              className="order-4 flex shrink-0 flex-col gap-1.5 rounded-xl border border-[#dfd3c2] bg-[#faf5ec] p-2.5 text-xs text-[#4a3e33] shadow-2xs lg:order-none lg:flex-1 lg:rounded-2xl lg:p-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold tracking-[0.14em] text-[#9e3b24] uppercase">
+                  Impossible · Open Dictionary
+                </span>
+                <span className="font-mono text-[10px] text-[#7c6d5f]">2–5 Letters</span>
+              </div>
+              <p className="text-[11px] leading-snug text-[#5e5145]">
+                No clues, no pre-stamped tiles. Stamp any 2–5 letter English word across or down to lock all 25 tiles.
+              </p>
+              <div className="grid grid-cols-4 gap-1 text-center font-mono text-[11px]">
+                <div className="rounded-lg border border-[#e3d7c6] bg-white py-1">
+                  <div className="font-bold text-[#231e1a]">50</div>
+                  <div className="text-[9px] text-[#7c6d5f]">2L</div>
+                </div>
+                <div className="rounded-lg border border-[#e3d7c6] bg-white py-1">
+                  <div className="font-bold text-[#231e1a]">100</div>
+                  <div className="text-[9px] text-[#7c6d5f]">3L</div>
+                </div>
+                <div className="rounded-lg border border-[#e3d7c6] bg-white py-1">
+                  <div className="font-bold text-[#231e1a]">200</div>
+                  <div className="text-[9px] text-[#7c6d5f]">4L</div>
+                </div>
+                <div className="rounded-lg border border-[#e3d7c6] bg-white py-1">
+                  <div className="font-bold text-[#9e3b24]">400</div>
+                  <div className="text-[9px] text-[#7c6d5f]">5L</div>
+                </div>
+              </div>
+              <p className="text-[10px] text-[#6d5f52]">
+                Cross-Stamp: +50 / +150 / +300 / +500 / +750 · Combo: +100 per back-to-back stamp · Par Bonus: 500 ± 100/slide
+              </p>
+            </section>
+          )}
 
           <section
             aria-label="Stamped words and shortcuts"
@@ -1084,39 +1208,39 @@ export function LetterpressGame({
       {showProofSheet && (state.status === "full_press" || state.status === "proof_sheet") && (
         <ProofSheetModal
           state={state}
-          metaStats={metaStats}
-          practiceDifficulty={practiceDifficulty}
+          metaStats={activeMetaStats}
           defaultPlayerName={user?.name}
           autoPostedAs={autoPostedRuns[getRunKey(state)] ?? null}
-          onSelectDifficulty={setPracticeDifficulty}
           onStartReplay={handleStartReplay}
           onOpenClues={() => {
             setShowProofSheet(false);
             setShowClues(true);
           }}
           onClose={() => setShowProofSheet(false)}
-          onPlayAgain={(diff) => startPracticeBoard(diff)}
+          onPlayAgain={() => startPracticeBoard(state.variant, true)}
         />
       )}
 
       {showArchive && (
         <DailyArchiveModal
           activeSeed={state.seed}
-          completedDailySeeds={metaStats.completedDailySeeds}
-          dailyMedals={metaStats.dailyMedals}
-          onSelectDate={loadDailyByDate}
+          completedDailySeeds={activeMetaStats.completedDailySeeds}
+          dailyMedals={activeMetaStats.dailyMedals}
+          onSelectDate={(dateSeed) => loadDailyByDate(dateSeed, state.variant)}
           onClose={() => setShowArchive(false)}
         />
       )}
 
-      {showClues && <SolutionCluesModal state={state} onClose={() => setShowClues(false)} />}
+      {showClues && state.variant === "standard" && (
+        <SolutionCluesModal state={state} onClose={() => setShowClues(false)} />
+      )}
 
       {showTutorial && <VisualTutorialModal onClose={handleCloseTutorial} />}
 
       {showInstallPrompt && (
         <InstallPromptModal
           canInstall={canInstall}
-          solvedCount={metaStats.totalRuns}
+          solvedCount={totalRunsAllModes}
           onInstall={handleConfirmInstallPrompt}
           onDismiss={handleDismissInstallPrompt}
         />
