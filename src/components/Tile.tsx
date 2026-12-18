@@ -16,7 +16,6 @@ interface TileProps {
   c: number;
   isValidHint: boolean;
   isSelected: boolean;
-  isCrossHighlight?: boolean;
   justStamped: boolean;
   dragTranslateX: number;
   dragTranslateY: number;
@@ -35,7 +34,6 @@ export function Tile({
   c,
   isValidHint,
   isSelected,
-  isCrossHighlight = false,
   justStamped,
   dragTranslateX,
   dragTranslateY,
@@ -82,11 +80,9 @@ export function Tile({
         };
 
   const surfaceClass = tile.locked
-    ? isCrossHighlight
-      ? "bg-gradient-to-b from-[#4f3d23] to-[#342614] text-[#fff1cf] border-2 border-[#e3ab44] tile-cross-highlight"
-      : isBrass
-        ? "bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] border-2 border-[#d49a3a] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(212,154,58,0.35)]"
-        : "bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] border border-[#4a4139] shadow-[inset_0_2px_6px_rgba(0,0,0,0.7)]"
+    ? isBrass
+      ? "bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] border-2 border-[#d49a3a] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(212,154,58,0.35)]"
+      : "bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] border border-[#4a4139] shadow-[inset_0_2px_6px_rgba(0,0,0,0.7)]"
     : isSelected
       ? "bg-gradient-to-b from-[#fffaf2] to-[#f0e0ca] text-[#9e3b24] border-2 border-[#9e3b24] shadow-[0_4px_0_#7d2c19,0_0_0_2px_rgba(158,59,36,0.28)]"
       : isValidHint
@@ -101,7 +97,6 @@ export function Tile({
       data-riveted={isRiveted ? "true" : "false"}
       data-valid-word-hint={isValidHint ? "true" : "false"}
       data-selected={isSelected ? "true" : "false"}
-      data-cross-highlight={isCrossHighlight ? "true" : "false"}
       data-replay-sliding={isReplaySliding ? "true" : "false"}
       aria-label={`Row ${r + 1} column ${c + 1}, letter ${tile.letter}${isRiveted ? ", riveted anchor" : tile.locked ? ", locked" : ""}${isValidHint ? ", part of valid word" : ""}`}
       onPointerDown={(e) => onPointerDown(r, c, e)}

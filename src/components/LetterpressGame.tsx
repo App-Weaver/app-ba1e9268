@@ -248,33 +248,6 @@ export function LetterpressGame({
   const selectedWord: ValidWord | null =
     selectedValidation && selectedValidation.valid ? selectedValidation.word : null;
 
-  // Gently highlight crossing words/tiles whenever the selected word earns a Cross-Stamp Bonus
-  const crossingHighlightKeys = useMemo(() => {
-    const keys = new Set<string>();
-    if (!selectedWord || selectedWord.crossStampBonus <= 0) return keys;
-    const perpAxis = selectedWord.axis === "row" ? "col" : "row";
-    const selectedSet = new Set(selectedWord.coords.map((pt) => `${pt.r},${pt.c}`));
-
-    // Highlight every previously stamped perpendicular word that intersects this selection
-    for (const sw of state.stampedWords) {
-      if (sw.axis !== perpAxis) continue;
-      if (sw.coords.some((pt) => selectedSet.has(`${pt.r},${pt.c}`))) {
-        for (const pt of sw.coords) {
-          keys.add(`${pt.r},${pt.c}`);
-        }
-      }
-    }
-
-    // Also highlight any perpendicular locked / riveted anchor tile directly crossed by this selection
-    for (const pt of selectedWord.coords) {
-      const tile = state.grid[pt.r]?.[pt.c];
-      if (tile?.locked && (tile.lockedAxes.includes(perpAxis) || tile.lockedAxes.length === 0)) {
-        keys.add(`${pt.r},${pt.c}`);
-      }
-    }
-    return keys;
-  }, [selectedWord, state.stampedWords, state.grid]);
-
   const selectedLetters = useMemo(
     () => selectedCoords.map(({ r, c }) => state.grid[r][c].letter).join(""),
     [state.grid, selectedCoords],
@@ -1062,7 +1035,6 @@ export function LetterpressGame({
               grid={replayActive ? replayGrid : state.grid}
               validWords={replayActive ? [] : state.validWords}
               selectedCoords={replayActive ? [] : selectedCoords}
-              crossingHighlightKeys={replayActive ? undefined : crossingHighlightKeys}
               recentlyStampedKeys={replayActive ? new Set() : recentlyStampedKeys}
               dragState={dragState}
               nudgeHint={replayActive ? replayHighlight : nudgeHint}
