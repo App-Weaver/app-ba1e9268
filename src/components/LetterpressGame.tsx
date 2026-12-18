@@ -9,18 +9,20 @@ import {
   createGameState,
   finishProofSheet,
   recordNudgeUsed,
+  revealClue,
   stampWord,
   undoMove,
 } from "@/engine/engine";
 import { generateBoard, getLocalDateSeed } from "@/engine/generator";
 import { skipWrapGrid } from "@/engine/skipWrap";
 import {
-  MAX_STANDARD_NUDGES,
+  NUDGE_SCORE_PENALTY,
   type Axis,
   type Coord,
   type GameState,
   type GameVariant,
   type NudgeHint,
+  type SolutionClue,
   type ValidWord,
 } from "@/engine/types";
 import { findAlignedSolutionWord, findBestNudge, validateSelection } from "@/engine/validator";
@@ -51,7 +53,7 @@ interface StampScoreFloater {
   readonly id: number;
   readonly label: string;
   readonly points: number;
-  readonly tone: "word" | "cross" | "combo" | "par";
+  readonly tone: "word" | "cross" | "combo" | "par" | "penalty";
 }
 
 const TUTORIAL_SEEN_KEY = "letterpress_lock_tutorial_seen_v1";
@@ -100,6 +102,8 @@ export function LetterpressGame({
   const [showArchive, setShowArchive] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
+  const [showNudgeConfirm, setShowNudgeConfirm] = useState(false);
+  const [pendingRevealClue, setPendingRevealClue] = useState<SolutionClue | null>(null);
   const [replayActive, setReplayActive] = useState(false);
   const [replayStep, setReplayStep] = useState(0);
   const [replayPlaying, setReplayPlaying] = useState(false);
@@ -118,7 +122,7 @@ export function LetterpressGame({
   const queuedTailPoints = scoreFloaterQueue
     .slice(1)
     .reduce((sum, item) => sum + item.points, 0);
-  const displayedScore = Math.max(0, state.score - queuedTailPoints);
+  const displayedScore = state.score - queuedTailPoints;
 
   const burstIdRef = useRef(0);
   const floaterIdRef = useRef(0);
@@ -281,20 +285,28 @@ export function LetterpressGame({
       state.variant,
       state.solutionGrid,
       state.stampCombo,
+      state.revealedClueKeys,
     );
-  }, [state.grid, selectedCoords, state.variant, state.solutionGrid, state.stampCombo]);
+  }, [
+    state.grid,
+    selectedCoords,
+    state.variant,
+    state.solutionGrid,
+    state.stampCombo,
+    state.revealedClueKeys,
+  ]);
 
   const selectedWord: ValidWord | null =
     selectedValidation && selectedValidation.valid ? selectedValidation.word : null;
 
-  // Mark crossed letters in the selected word with the post-stamp brass style (yellow border + yellow dot)
+  // Mark crossed letters in the selected word with the post-stamp style in Stamp-button brown
   const selectedCrossKeys = useMemo(() => {
     const keys = new Set<string>();
-    if (!selectedWord || selectedWord.crossStampBonus <= 0) return keys;
+    if (!selectedWord) return keys;
     const perpAxis = selectedWord.axis === "row" ? "col" : "row";
     for (const pt of selectedWord.coords) {
       const tile = state.grid[pt.r]?.[pt.c];
-      if (tile?.locked && (tile.lockedAxes.includes(perpAxis) || tile.lockedAxes.length === 0)) {
+      if (tile?.locked && tile.lockedAxes.includes(perpAxis)) {
         keys.add(`${pt.r},${pt.c}`);
       }
     }
@@ -469,44 +481,53 @@ export function LetterpressGame({
     setShowProofSheet(true);
   }, []);
 
-  const nudgesRemaining = Math.max(0, MAX_STANDARD_NUDGES - (state.nudgesUsed ?? 0));
-  const [unlockedCluesByBoard, setUnlockedCluesByBoard] = useState<Record<string, string[]>>({});
-  const boardClueKey = `${state.seed}:${state.variant}`;
   const unlockedClueKeys = useMemo(
-    () => new Set(unlockedCluesByBoard[boardClueKey] ?? []),
-    [unlockedCluesByBoard, boardClueKey],
+    () => new Set(state.revealedClueKeys ?? []),
+    [state.revealedClueKeys],
   );
 
-  const handleUnlockClue = useCallback(
-    (clueKey: string): boolean => {
-      if (state.variant !== "standard") return false;
-      if (state.status !== "playing" && state.status !== "final_stamp") return false;
-      if (unlockedClueKeys.has(clueKey)) return true;
-      if (nudgesRemaining <= 0) {
-        audio.playReject();
-        showTempFeedback("No nudges remaining to reveal a clue (2 max).");
-        return false;
-      }
-      setUnlockedCluesByBoard((prev) => ({
-        ...prev,
-        [boardClueKey]: [...(prev[boardClueKey] ?? []), clueKey],
-      }));
-      setState((prev) => recordNudgeUsed(prev));
-      audio.playDetentTick();
-      showTempFeedback("Clue revealed (1 nudge used).");
-      return true;
+  const handleRequestRevealClue = useCallback(
+    (clue: SolutionClue) => {
+      if (state.variant !== "standard") return;
+      if (state.status !== "playing" && state.status !== "final_stamp") return;
+      setPendingRevealClue(clue);
     },
-    [state.variant, state.status, unlockedClueKeys, nudgesRemaining, boardClueKey, audio, showTempFeedback],
+    [state.variant, state.status],
   );
+
+  const handleConfirmRevealClue = useCallback(() => {
+    if (!pendingRevealClue) return;
+    const clueKey = `${pendingRevealClue.direction}-${pendingRevealClue.index}`;
+    const label = `${pendingRevealClue.index}${pendingRevealClue.direction === "across" ? "A" : "D"}`;
+    setState((prev) => revealClue(prev, clueKey));
+    setPendingRevealClue(null);
+    audio.playDetentTick();
+    showTempFeedback(`Revealed ${label} (${pendingRevealClue.word}) — 0 pts when stamped.`);
+  }, [pendingRevealClue, audio, showTempFeedback]);
 
   const handleNudge = useCallback(() => {
     if (state.variant !== "standard") return;
     if (state.status !== "playing" && state.status !== "final_stamp") return;
-    if (nudgesRemaining <= 0) {
-      showTempFeedback("No nudges remaining for this puzzle (2 max).");
-      return;
-    }
+    setShowNudgeConfirm(true);
+  }, [state.variant, state.status]);
+
+  const handleConfirmNudge = useCallback(() => {
+    setShowNudgeConfirm(false);
+    if (state.variant !== "standard") return;
+    if (state.status !== "playing" && state.status !== "final_stamp") return;
     setAiTip(null);
+
+    const applyNudgePenaltyAnimation = () => {
+      setScoreFloaterQueue((prev) => [
+        ...prev,
+        {
+          id: ++floaterIdRef.current,
+          label: "Nudge",
+          points: -NUDGE_SCORE_PENALTY,
+          tone: "penalty",
+        },
+      ]);
+    };
 
     // 1. First check if any defined solution word (shown in Definitions) is already aligned
     const alignedSolution = findAlignedSolutionWord(
@@ -518,8 +539,9 @@ export function LetterpressGame({
       setNudgeHint(null);
       setSelectedCoords([...alignedSolution.word.coords]);
       setState((prev) => recordNudgeUsed(prev));
+      applyNudgePenaltyAnimation();
       showTempFeedback(
-        `Ready to stamp ${alignedSolution.clueLabel}: ${alignedSolution.word.word} (+${alignedSolution.word.totalPoints} pts)`,
+        `Ready to stamp ${alignedSolution.clueLabel}: ${alignedSolution.word.word} (-${NUDGE_SCORE_PENALTY} pts nudge)`,
       );
       audio.playDetentTick();
       return;
@@ -535,6 +557,7 @@ export function LetterpressGame({
     setSelectedCoords([]);
     setNudgeHint(best);
     setState((prev) => recordNudgeUsed(prev));
+    applyNudgePenaltyAnimation();
     const laneName = best.axis === "row" ? `Row ${best.index + 1}` : `Col ${best.index + 1}`;
     const dir =
       best.axis === "row"
@@ -559,7 +582,7 @@ export function LetterpressGame({
       showTempFeedback(`Nudge: Slide ${laneName} ${dir} ${stepText} for ${best.word}`);
     }
     audio.playDetentTick();
-  }, [state, nudgesRemaining, selectedCoords.length, audio, showTempFeedback]);
+  }, [state, selectedCoords.length, audio, showTempFeedback]);
 
   const startPracticeBoard = useCallback(
     (targetVariant?: GameVariant, forceNew = false) => {
@@ -1059,7 +1082,8 @@ export function LetterpressGame({
                   data-testid="score-odometer"
                   className="inline-flex items-center leading-[1.15em]"
                 >
-                  {String(displayedScore)
+                  {displayedScore < 0 && <span className="leading-[1.15em]">-</span>}
+                  {String(Math.abs(displayedScore))
                     .split("")
                     .map((digit, idx, arr) => {
                       const numeric = Number(digit);
@@ -1095,16 +1119,20 @@ export function LetterpressGame({
                   >
                     <span
                       className={`animate-score-roll-in inline-block whitespace-nowrap font-mono font-bold leading-[1.2em] ${
-                        activeScoreFloater.tone === "cross"
-                          ? "text-[#d98a16]"
-                          : activeScoreFloater.tone === "combo"
-                            ? "text-[#b8371c]"
-                            : activeScoreFloater.tone === "par"
-                              ? "text-[#1f7a52]"
-                              : "text-[#9e3b24]"
+                        activeScoreFloater.tone === "penalty"
+                          ? "text-[#b91c1c]"
+                          : activeScoreFloater.tone === "cross"
+                            ? "text-[#d98a16]"
+                            : activeScoreFloater.tone === "combo"
+                              ? "text-[#b8371c]"
+                              : activeScoreFloater.tone === "par"
+                                ? "text-[#1f7a52]"
+                                : "text-[#9e3b24]"
                       }`}
                     >
-                      +{activeScoreFloater.points}
+                      {activeScoreFloater.points < 0
+                        ? `${activeScoreFloater.points}`
+                        : `+${activeScoreFloater.points}`}
                     </span>
                   </span>
                 )}
@@ -1259,7 +1287,6 @@ export function LetterpressGame({
               slidesUsed={state.slidesUsed}
               parSlides={state.parSlides}
               stampCombo={state.stampCombo}
-              nudgesRemaining={nudgesRemaining}
               selectedWord={selectedWord}
               selectedLetters={selectedLetters}
               validWordsCount={state.validWords.length}
@@ -1290,9 +1317,8 @@ export function LetterpressGame({
             <InlineCluesPanel
               key={`${state.seed}:${state.variant}`}
               state={state}
-              nudgesRemaining={nudgesRemaining}
               unlockedClueKeys={unlockedClueKeys}
-              onUnlockClue={handleUnlockClue}
+              onRequestRevealClue={handleRequestRevealClue}
               onExpandModal={() => setShowClues(true)}
             />
           )}
@@ -1493,11 +1519,92 @@ export function LetterpressGame({
       {showClues && state.variant === "standard" && (
         <SolutionCluesModal
           state={state}
-          nudgesRemaining={nudgesRemaining}
           unlockedClueKeys={unlockedClueKeys}
-          onUnlockClue={handleUnlockClue}
+          onRequestRevealClue={handleRequestRevealClue}
           onClose={() => setShowClues(false)}
         />
+      )}
+
+      {pendingRevealClue && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm reveal clue"
+          data-testid="reveal-clue-modal"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#1a1511]/70 p-4 backdrop-blur-[2px]"
+          onClick={() => setPendingRevealClue(null)}
+        >
+          <div
+            className="animate-sheet-in w-full max-w-xs rounded-2xl border-2 border-[#cbbca8] bg-[#faf5ec] p-5 text-[#231e1a] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-serif text-lg font-bold tracking-tight">
+              Reveal {pendingRevealClue.index}
+              {pendingRevealClue.direction === "across" ? "A" : "D"}?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#4a3e33]">
+              If you reveal this word, you won&apos;t be able to get any points from stamping it.
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="reveal-clue-cancel"
+                onClick={() => setPendingRevealClue(null)}
+                className="flex min-h-[42px] items-center justify-center rounded-xl border border-[#d6c9b8] bg-white px-3 text-xs font-semibold text-[#4a3e33] transition hover:bg-[#efe6d8] active:scale-[0.98]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="reveal-clue-confirm"
+                onClick={handleConfirmRevealClue}
+                className="flex min-h-[42px] items-center justify-center rounded-xl bg-[#9e3b24] px-3 text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-[0.98]"
+              >
+                Reveal Word
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showNudgeConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm nudge penalty"
+          data-testid="nudge-confirm-modal"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#1a1511]/70 p-4 backdrop-blur-[2px]"
+          onClick={() => setShowNudgeConfirm(false)}
+        >
+          <div
+            className="animate-sheet-in w-full max-w-xs rounded-2xl border-2 border-[#cbbca8] bg-[#faf5ec] p-5 text-[#231e1a] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-serif text-lg font-bold tracking-tight">Use a Nudge?</h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#4a3e33]">
+              Using a nudge will subtract <strong>{NUDGE_SCORE_PENALTY} points</strong> from your
+              final score.
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="nudge-confirm-cancel"
+                onClick={() => setShowNudgeConfirm(false)}
+                className="flex min-h-[42px] items-center justify-center rounded-xl border border-[#d6c9b8] bg-white px-3 text-xs font-semibold text-[#4a3e33] transition hover:bg-[#efe6d8] active:scale-[0.98]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="nudge-confirm-agree"
+                onClick={handleConfirmNudge}
+                className="flex min-h-[42px] items-center justify-center rounded-xl bg-[#9e3b24] px-3 text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-[0.98]"
+              >
+                Agree (-{NUDGE_SCORE_PENALTY} pts)
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showScoring && (

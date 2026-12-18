@@ -175,12 +175,26 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await expect(page.getByTestId("golf-medal")).toHaveText("Silver");
   });
 
-  test("Nudge button selects ready words and highlights a helpful slide lane", async ({ page }) => {
+  test("Nudge button confirms -50 pts penalty, selects ready words, and highlights a helpful slide lane", async ({ page }) => {
     await page.goto("/?seed=test-fixed-board");
-    // First tap selects an aligned word if present; second tap highlights the best slide lane
+    // Clicking Nudge opens the confirmation modal; cancel keeps score at 0
     await page.getByTestId("nudge-button").click();
+    await expect(page.getByTestId("nudge-confirm-modal")).toBeVisible();
+    await page.getByTestId("nudge-confirm-cancel").click();
+    await expect(page.getByTestId("nudge-confirm-modal")).not.toBeVisible();
+    await expect(page.getByTestId("score-total")).toContainText("0");
+
+    // Agreeing subtracts 50 pts with a -50 animation and performs the nudge
     await page.getByTestId("nudge-button").click();
+    await page.getByTestId("nudge-confirm-agree").click();
+    await expect(page.getByTestId("score-total").getByTestId("stamp-score-floater")).toContainText("-50");
+    await expect(page.getByTestId("score-total")).toContainText("-50");
+
+    // Second nudge is also allowed (unlimited nudges) and highlights the best slide lane
+    await page.getByTestId("nudge-button").click();
+    await page.getByTestId("nudge-confirm-agree").click();
     await expect(page.getByTestId("nudge-lane-highlight")).toBeVisible();
+    await expect(page.getByTestId("score-total")).toContainText("-100");
   });
 
   test("visual tutorial opens, runs interactive demos, and closes cleanly", async ({ page }) => {
@@ -245,14 +259,17 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
 
     // Header definitions button is removed; full modal opens from the inline panel expand button
     await expect(page.getByTestId("clues-button")).toHaveCount(0);
-    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (2)");
-    // Revealing a clue costs 1 nudge; hiding/re-showing the same clue is free
+    await expect(page.getByTestId("nudge-button")).toHaveText("Nudge");
+    // Revealing a clue opens confirmation popup, does NOT subtract points/nudge, and marks clue 0 pts
     const firstPeekBtn = inlineClues.locator('[data-testid^="inline-clue-peek-"]').first();
     await firstPeekBtn.click();
-    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
+    await expect(page.getByTestId("reveal-clue-modal")).toBeVisible();
+    await page.getByTestId("reveal-clue-cancel").click();
+    await expect(page.getByTestId("reveal-clue-modal")).not.toBeVisible();
     await firstPeekBtn.click();
-    await firstPeekBtn.click();
-    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
+    await page.getByTestId("reveal-clue-confirm").click();
+    await expect(inlineClues).toContainText("0 pts");
+    await expect(page.getByTestId("score-total")).toContainText("0");
     await inlineClues.getByRole("button", { name: "Expand definitions sheet" }).click();
     const cluesModal = page.getByTestId("clues-modal");
     await expect(cluesModal).toBeVisible();
@@ -325,17 +342,18 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     });
     await page.goto("/");
 
-    // Standard Daily starts with 3-5 riveted anchors, shows clues and Nudge (2), no border numerals
+    // Standard Daily starts with 3-5 riveted anchors, shows clues and unlimited Nudge, no border numerals
     const stdRivets = await page.locator('[data-riveted="true"]').count();
     expect(stdRivets).toBeGreaterThanOrEqual(3);
     expect(stdRivets).toBeLessThanOrEqual(5);
     await expect(page.getByTestId("inline-clues-panel")).toBeVisible();
     await expect(page.getByTestId("frame-track-numerals-top")).toHaveCount(0);
-    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (2)");
+    await expect(page.getByTestId("nudge-button")).toHaveText("Nudge");
 
-    // Use 1 nudge on Standard Daily so it has 1 nudge remaining
+    // Use 1 nudge on Standard Daily (-50 pts)
     await page.getByTestId("nudge-button").click();
-    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
+    await page.getByTestId("nudge-confirm-agree").click();
+    await expect(page.getByTestId("score-total")).toContainText("-50");
 
     // Verify mode tabs say "Standard" and "Impossible"
     await expect(page.getByTestId("variant-standard")).toHaveText("Standard");
@@ -356,9 +374,9 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     expect(scoringBox).not.toBeNull();
     expect(844 - ((scoringBox?.y ?? 0) + (scoringBox?.height ?? 0))).toBeLessThanOrEqual(24);
 
-    // Switch back to Standard Daily -> autosaved state (Nudge (1)) is intact!
+    // Switch back to Standard Daily -> autosaved state (-50 pts from nudge) is intact!
     await page.getByTestId("variant-standard").click();
-    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
+    await expect(page.getByTestId("score-total")).toContainText("-50");
 
     // Switch back to Impossible -> test Finish confirmation escape hatch -> 0 Par Bonus partial Proof Sheet
     await page.getByTestId("variant-impossible").click();

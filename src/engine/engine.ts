@@ -1,7 +1,7 @@
 import { skipWrapGrid } from "./skipWrap";
 import {
   BOARD_SIZE,
-  MAX_STANDARD_NUDGES,
+  NUDGE_SCORE_PENALTY,
   PAR_BONUS_AT_PAR,
   PAR_BONUS_PER_SLIDE,
   type Axis,
@@ -50,6 +50,7 @@ function createSnapshot(state: GameState): HistorySnapshot {
     baseScoreTotal: state.baseScoreTotal,
     crossBonusTotal: state.crossBonusTotal,
     comboBonusTotal: state.comboBonusTotal,
+    nudgesUsed: state.nudgesUsed ?? 0,
   };
 }
 
@@ -96,6 +97,7 @@ export function createGameState(
     totalIntersections: 0,
     stampCombo: 0,
     nudgesUsed: 0,
+    revealedClueKeys: [],
     baseScoreTotal: 0,
     crossBonusTotal: 0,
     comboBonusTotal: 0,
@@ -110,7 +112,26 @@ export function recordNudgeUsed(state: GameState): GameState {
   if (state.variant !== "standard") return state;
   return {
     ...state,
-    nudgesUsed: Math.min(MAX_STANDARD_NUDGES, (state.nudgesUsed ?? 0) + 1),
+    nudgesUsed: (state.nudgesUsed ?? 0) + 1,
+    score: state.score - NUDGE_SCORE_PENALTY,
+  };
+}
+
+export function revealClue(state: GameState, clueKey: string): GameState {
+  if (state.variant !== "standard") return state;
+  const existing = state.revealedClueKeys ?? [];
+  if (existing.includes(clueKey)) return state;
+  const nextRevealed = [...existing, clueKey];
+  return {
+    ...state,
+    revealedClueKeys: nextRevealed,
+    validWords: findValidWords(
+      state.grid,
+      state.variant,
+      state.solutionGrid,
+      state.stampCombo,
+      nextRevealed,
+    ),
   };
 }
 
@@ -138,7 +159,13 @@ export function applySlide(
   const nextSlidesUsed = state.slidesUsed + 1;
   const nextSlidesRemaining = Math.max(0, state.parSlides - nextSlidesUsed);
   // Any valid slide resets the consecutive stamp combo burst counter to 0
-  const nextValidWords = findValidWords(wrapped.grid, state.variant, state.solutionGrid, 0);
+  const nextValidWords = findValidWords(
+    wrapped.grid,
+    state.variant,
+    state.solutionGrid,
+    0,
+    state.revealedClueKeys,
+  );
 
   return {
     moved: true,
@@ -176,6 +203,7 @@ export function stampWord(
     state.variant,
     state.solutionGrid,
     state.stampCombo,
+    state.revealedClueKeys,
   );
   if (!check.valid) {
     return { state, stamped: false, reason: check.reason };
@@ -211,7 +239,13 @@ export function stampWord(
 
   const nextCombo = state.stampCombo + 1;
   const lockedCount = countLockedTiles(nextGrid);
-  const nextValidWords = findValidWords(nextGrid, state.variant, state.solutionGrid, nextCombo);
+  const nextValidWords = findValidWords(
+    nextGrid,
+    state.variant,
+    state.solutionGrid,
+    nextCombo,
+    state.revealedClueKeys,
+  );
 
   const record: StampedWordRecord = {
     word: validWord.word,
@@ -225,6 +259,7 @@ export function stampWord(
     perpendicularCrossCount: validWord.perpendicularCrossCount,
     points: validWord.totalPoints,
     clueLabel: validWord.clueLabel,
+    revealedPenalty: validWord.revealedPenalty,
   };
 
   let nextStatus: GameStatus = state.status;
@@ -286,10 +321,15 @@ export function undoMove(state: GameState): GameState {
   const previous = state.history[state.history.length - 1];
   const nextHistory = state.history.slice(0, -1);
 
+  const extraNudgesSinceSnapshot = Math.max(
+    0,
+    (state.nudgesUsed ?? 0) - (previous.nudgesUsed ?? 0),
+  );
+
   return {
     ...state,
     grid: previous.grid,
-    score: previous.score,
+    score: previous.score - extraNudgesSinceSnapshot * NUDGE_SCORE_PENALTY,
     slidesRemaining: previous.slidesRemaining,
     slidesUsed: previous.slidesUsed,
     status: previous.status,
@@ -303,6 +343,7 @@ export function undoMove(state: GameState): GameState {
       state.variant,
       state.solutionGrid,
       previous.stampCombo,
+      state.revealedClueKeys,
     ),
     stampedWords: previous.stampedWords,
     totalIntersections: previous.totalIntersections,

@@ -8,6 +8,7 @@ import {
   finishProofSheet,
   generateShareGrid,
   recordNudgeUsed,
+  revealClue,
   stampWord,
   undoMove,
 } from "@/engine/engine";
@@ -15,7 +16,7 @@ import { generateBoard, getSolutionClues } from "@/engine/generator";
 import { skipWrapGrid } from "@/engine/skipWrap";
 import {
   DEFAULT_PAR_SLIDES,
-  MAX_STANDARD_NUDGES,
+  NUDGE_SCORE_PENALTY,
   type Axis,
   type GeneratedBoard,
   type Tile,
@@ -412,13 +413,32 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
     expect(slid.moved).toBe(true);
     expect(slid.state.stampCombo).toBe(0);
 
-    // Nudge cap is 2 per puzzle
+    // Nudges are unlimited and subtract 50 pts each
+    const baseScoreBeforeNudges = slid.state.score;
     const n1 = recordNudgeUsed(slid.state);
     const n2 = recordNudgeUsed(n1);
     const n3 = recordNudgeUsed(n2);
     expect(n1.nudgesUsed).toBe(1);
-    expect(n2.nudgesUsed).toBe(MAX_STANDARD_NUDGES);
-    expect(n3.nudgesUsed).toBe(MAX_STANDARD_NUDGES);
+    expect(n2.nudgesUsed).toBe(2);
+    expect(n3.nudgesUsed).toBe(3);
+    expect(n1.score).toBe(baseScoreBeforeNudges - NUDGE_SCORE_PENALTY);
+    expect(n3.score).toBe(baseScoreBeforeNudges - 3 * NUDGE_SCORE_PENALTY);
+
+    // Revealing a clue does not consume a nudge and awards 0 pts when that clue is stamped
+    const freshForReveal = createGameState(board, "practice", "standard");
+    const revealed = revealClue(freshForReveal, "across-4");
+    expect(revealed.nudgesUsed).toBe(0);
+    const revealedPlateRes = stampWord(revealed, [
+      { r: 3, c: 0 },
+      { r: 3, c: 1 },
+      { r: 3, c: 2 },
+      { r: 3, c: 3 },
+      { r: 3, c: 4 },
+    ]);
+    expect(revealedPlateRes.stamped).toBe(true);
+    expect(revealedPlateRes.record?.revealedPenalty).toBe(true);
+    expect(revealedPlateRes.record?.points).toBe(0);
+    expect(revealedPlateRes.state.score).toBe(0);
   });
 
   it("computes exact Cross-Stamp, Combo, Base, and Par Bonus formulas", () => {

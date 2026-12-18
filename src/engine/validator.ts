@@ -39,6 +39,13 @@ export function computeBasePoints(
   return 0;
 }
 
+function clueLabelToKey(clueLabel?: string): string | null {
+  if (!clueLabel) return null;
+  const match = /^(\d+)([AD])$/.exec(clueLabel);
+  if (!match) return null;
+  return `${match[2] === "A" ? "across" : "down"}-${match[1]}`;
+}
+
 function buildValidWord(
   grid: Grid,
   axis: Axis,
@@ -46,6 +53,7 @@ function buildValidWord(
   variant: GameVariant = "impossible",
   stampCombo = 0,
   clueLabel?: string,
+  revealedClueKeys?: readonly string[],
 ): ValidWord {
   const perpAxis: Axis = axis === "row" ? "col" : "row";
   let word = "";
@@ -62,10 +70,15 @@ function buildValidWord(
     }
   }
 
+  const clueKey = clueLabelToKey(clueLabel);
+  const revealedPenalty = Boolean(
+    variant === "standard" && clueKey && revealedClueKeys?.includes(clueKey),
+  );
+
   const multiplier = computeIntersectionMultiplier(perpendicularCrossCount);
-  const basePoints = computeBasePoints(word.length, variant);
-  const crossStampBonus = computeCrossStampBonus(perpendicularCrossCount);
-  const comboBonus = computeComboBonus(stampCombo);
+  const basePoints = revealedPenalty ? 0 : computeBasePoints(word.length, variant);
+  const crossStampBonus = revealedPenalty ? 0 : computeCrossStampBonus(perpendicularCrossCount);
+  const comboBonus = revealedPenalty ? 0 : computeComboBonus(stampCombo);
   const totalPoints = basePoints + crossStampBonus + comboBonus;
 
   return {
@@ -80,6 +93,7 @@ function buildValidWord(
     comboBonus,
     totalPoints,
     clueLabel,
+    revealedPenalty,
   };
 }
 
@@ -94,6 +108,7 @@ export function findValidWords(
   variant: GameVariant = "impossible",
   solutionGrid?: readonly (readonly string[])[],
   stampCombo = 0,
+  revealedClueKeys?: readonly string[],
 ): ValidWord[] {
   const results: ValidWord[] = [];
 
@@ -113,7 +128,15 @@ export function findValidWords(
       }
       if (matches && hasUnlocked) {
         results.push(
-          buildValidWord(grid, target.axis, target.coords, "standard", stampCombo, target.clueLabel),
+          buildValidWord(
+            grid,
+            target.axis,
+            target.coords,
+            "standard",
+            stampCombo,
+            target.clueLabel,
+            revealedClueKeys,
+          ),
         );
       }
     }
@@ -186,6 +209,7 @@ export function validateSelection(
   variant: GameVariant = "impossible",
   solutionGrid?: readonly (readonly string[])[],
   stampCombo = 0,
+  revealedClueKeys?: readonly string[],
 ): ValidationResult {
   if (coords.length < 3 || coords.length > 5) {
     return { valid: false, reason: "Select 3 to 5 contiguous tiles." };
@@ -247,6 +271,7 @@ export function validateSelection(
       "standard",
       stampCombo,
       matchingTarget?.clueLabel,
+      revealedClueKeys,
     );
 
     if (!matchingTarget || candidate.word !== matchingTarget.word) {

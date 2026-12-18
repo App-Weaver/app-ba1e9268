@@ -11,7 +11,6 @@ interface StampBarProps {
   slidesUsed: number;
   parSlides: number;
   stampCombo: number;
-  nudgesRemaining: number;
   selectedWord: ValidWord | null;
   selectedLetters: string;
   validWordsCount: number;
@@ -37,7 +36,6 @@ export function StampBar({
   slidesUsed,
   parSlides,
   stampCombo,
-  nudgesRemaining,
   selectedWord,
   selectedLetters,
   validWordsCount,
@@ -154,16 +152,22 @@ export function StampBar({
                     data-testid="stamp-button-bonuses"
                     className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 font-mono text-[10px] font-semibold text-white/90"
                   >
-                    <span>Word +{selectedWord.basePoints}</span>
-                    {selectedWord.crossStampBonus > 0 && (
-                      <span>
-                        · Cross ({selectedWord.perpendicularCrossCount}×) +{selectedWord.crossStampBonus}
-                      </span>
-                    )}
-                    {selectedWord.comboBonus > 0 && (
-                      <span>
-                        · Combo ({stampCombo + 1}×) +{selectedWord.comboBonus}
-                      </span>
+                    {selectedWord.revealedPenalty ? (
+                      <span>Revealed clue · 0 pts</span>
+                    ) : (
+                      <>
+                        <span>Word +{selectedWord.basePoints}</span>
+                        {selectedWord.crossStampBonus > 0 && (
+                          <span>
+                            · Cross ({selectedWord.perpendicularCrossCount}×) +{selectedWord.crossStampBonus}
+                          </span>
+                        )}
+                        {selectedWord.comboBonus > 0 && (
+                          <span>
+                            · Combo ({stampCombo + 1}×) +{selectedWord.comboBonus}
+                          </span>
+                        )}
+                      </>
                     )}
                   </span>
                 </span>
@@ -247,11 +251,12 @@ export function StampBar({
             type="button"
             data-testid="nudge-button"
             onClick={onNudge}
-            disabled={isComplete || nudgesRemaining <= 0}
+            disabled={isComplete}
+            title="Get a nudge (-50 pts)"
             className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
           >
             <Lightbulb className="h-3.5 w-3.5 text-[#b87b22]" />
-            <span>Nudge ({nudgesRemaining})</span>
+            <span>Nudge</span>
           </button>
         )}
 

@@ -50,6 +50,7 @@ export function Tile({
   const isCrossPreviewLocked = tile.locked && isCrossPreview;
   const isBrass = tile.locked && tile.intersections > 0;
   const isRiveted = Boolean(tile.riveted);
+  const isSelectedRiveted = tile.locked && isRiveted && isSelected;
   const isSlidingTile = isDraggingLane && !tile.locked;
   const isReplaySliding = Boolean(replaySlide) && !tile.locked;
 
@@ -83,7 +84,7 @@ export function Tile({
         };
 
   const surfaceClass = tile.locked
-    ? isCrossPreviewLocked
+    ? isCrossPreviewLocked || isSelectedRiveted
       ? "bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] border-2 border-[#9e3b24] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(158,59,36,0.4)]"
       : isBrass
         ? "bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] border-2 border-[#d49a3a] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(212,154,58,0.35)]"
@@ -135,13 +136,13 @@ export function Tile({
         />
       )}
 
-      {/* Four corner rivets on pre-locked Riveted anchor tiles */}
-      {isRiveted && (
+      {/* Four corner rivets on pre-locked Riveted anchor tiles (hidden when highlighted as a cross letter) */}
+      {isRiveted && !isCrossPreviewLocked && (
         <>
           <span aria-hidden="true" className="absolute top-1 left-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
           <span aria-hidden="true" className="absolute top-1 right-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
           <span aria-hidden="true" className="absolute bottom-1 left-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
-          {!isBrass && !isCrossPreviewLocked && (
+          {!isBrass && (
             <span aria-hidden="true" className="absolute right-1 bottom-1 h-1 w-1 rounded-full bg-[#9a8d7e]" />
           )}
         </>

@@ -7,9 +7,8 @@ import type { GameState, SolutionClue } from "@/engine/types";
 
 interface InlineCluesPanelProps {
   state: GameState;
-  nudgesRemaining: number;
   unlockedClueKeys: ReadonlySet<string>;
-  onUnlockClue: (key: string) => boolean;
+  onRequestRevealClue: (clue: SolutionClue) => void;
   onExpandModal: () => void;
 }
 
@@ -17,9 +16,8 @@ type ClueFilter = "all" | "across" | "down";
 
 export function InlineCluesPanel({
   state,
-  nudgesRemaining,
   unlockedClueKeys,
-  onUnlockClue,
+  onRequestRevealClue,
   onExpandModal,
 }: InlineCluesPanelProps) {
   const isComplete = state.status === "full_press" || state.status === "proof_sheet";
@@ -39,17 +37,10 @@ export function InlineCluesPanel({
     return clues;
   }, [clues, filter]);
 
-  function toggleReveal(key: string) {
+  function toggleReveal(clue: SolutionClue) {
+    const key = `${clue.direction}-${clue.index}`;
     if (!unlockedClueKeys.has(key)) {
-      const unlocked = onUnlockClue(key);
-      if (unlocked) {
-        setHiddenUnlockedKeys((prev) => {
-          if (!prev.has(key)) return prev;
-          const next = new Set(prev);
-          next.delete(key);
-          return next;
-        });
-      }
+      onRequestRevealClue(clue);
       return;
     }
     setHiddenUnlockedKeys((prev) => {
@@ -142,7 +133,6 @@ export function InlineCluesPanel({
           const key = `${clue.direction}-${clue.index}`;
           const isUnlocked = unlockedClueKeys.has(key);
           const showWord = isComplete || (isUnlocked && !hiddenUnlockedKeys.has(key));
-          const canReveal = isUnlocked || nudgesRemaining > 0;
           const isAcross = clue.direction === "across";
 
           return (
@@ -166,6 +156,11 @@ export function InlineCluesPanel({
                   <span className="shrink-0 font-mono text-[10px] font-bold tracking-widest text-[#5e5145] lg:text-xs">
                     {showWord ? clue.word : formatProgressMask(clue)}
                   </span>
+                  {isUnlocked && !isComplete && (
+                    <span className="shrink-0 rounded bg-[#9e3b24]/10 px-1 py-0.2 font-mono text-[9px] font-bold text-[#9e3b24]">
+                      0 pts
+                    </span>
+                  )}
                   <span className="text-[11px] text-[#3a3027] lg:text-[13px]">{clue.definition}</span>
                 </div>
               </div>
@@ -174,25 +169,22 @@ export function InlineCluesPanel({
                 <button
                   type="button"
                   data-testid={`inline-clue-peek-${key}`}
-                  onClick={() => toggleReveal(key)}
-                  disabled={!canReveal}
+                  onClick={() => toggleReveal(clue)}
                   title={
                     showWord
                       ? "Hide answer"
                       : isUnlocked
                         ? "Show answer"
-                        : nudgesRemaining > 0
-                          ? "Reveal answer (costs 1 nudge)"
-                          : "No nudges remaining"
+                        : "Reveal answer (0 pts for this word)"
                   }
                   aria-label={
                     showWord
                       ? `Hide ${key} answer`
                       : isUnlocked
                         ? `Show ${key} answer`
-                        : `Reveal ${key} answer (costs 1 nudge)`
+                        : `Reveal ${key} answer`
                   }
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#e3d7c6] bg-white/80 text-[#6e6053] transition hover:bg-[#efe6d8] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:h-7 lg:w-7"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#e3d7c6] bg-white/80 text-[#6e6053] transition hover:bg-[#efe6d8] active:scale-95 lg:h-7 lg:w-7"
                 >
                   {showWord ? <EyeOff className="h-3 w-3 lg:h-3.5 lg:w-3.5" /> : <Eye className="h-3 w-3 lg:h-3.5 lg:w-3.5" />}
                 </button>

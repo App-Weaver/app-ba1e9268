@@ -85,6 +85,7 @@ export interface ValidWord {
   readonly comboBonus: number;
   readonly totalPoints: number;
   readonly clueLabel?: string;
+  readonly revealedPenalty?: boolean;
 }
 
 export interface StampedWordRecord {
@@ -99,6 +100,7 @@ export interface StampedWordRecord {
   readonly perpendicularCrossCount: number;
   readonly points: number;
   readonly clueLabel?: string;
+  readonly revealedPenalty?: boolean;
   readonly bonusSlideAwarded?: boolean;
 }
 
@@ -123,6 +125,7 @@ export interface HistorySnapshot {
   readonly baseScoreTotal: number;
   readonly crossBonusTotal: number;
   readonly comboBonusTotal: number;
+  readonly nudgesUsed?: number;
 }
 
 export interface GameState {
@@ -144,6 +147,7 @@ export interface GameState {
   readonly totalIntersections: number;
   readonly stampCombo: number;
   readonly nudgesUsed: number;
+  readonly revealedClueKeys?: readonly string[];
   readonly baseScoreTotal: number;
   readonly crossBonusTotal: number;
   readonly comboBonusTotal: number;
@@ -167,6 +171,7 @@ export interface GeneratedBoard {
 export const BOARD_SIZE = 5;
 export const DEFAULT_PAR_SLIDES = 15;
 export const MAX_STANDARD_NUDGES = 2;
+export const NUDGE_SCORE_PENALTY = 50;
 export const PAR_BONUS_AT_PAR = 500;
 export const PAR_BONUS_PER_SLIDE = 100;
 export const COMBO_STAMP_BONUS = 100;

@@ -10,7 +10,7 @@ import {
   generateShareGrid,
   generateShareText,
 } from "@/engine/engine";
-import type { GameState } from "@/engine/types";
+import { NUDGE_SCORE_PENALTY, type GameState } from "@/engine/types";
 import { loadSavedPlayerName, savePlayerName } from "@/hooks/usePersistence";
 import { getClosestMilestone, getCurrentTier, type PressMetaStats } from "@/lib/mastery";
 
@@ -257,6 +257,17 @@ export function ProofSheetModal({
               </dt>
               <dd className="font-mono font-semibold">+{state.parBonus}</dd>
             </div>
+            {(state.nudgesUsed ?? 0) > 0 && (
+              <div
+                data-testid="proof-nudge-penalty"
+                className="flex items-center justify-between text-[#b91c1c]"
+              >
+                <dt>Nudges ({state.nudgesUsed}×)</dt>
+                <dd className="font-mono font-semibold">
+                  -{state.nudgesUsed * NUDGE_SCORE_PENALTY}
+                </dd>
+              </div>
+            )}
             <div className="flex items-center justify-between border-t border-[#e7dccb] pt-1 font-bold text-[#231e1a]">
               <dt>Total Score</dt>
               <dd className="font-mono">{state.score}</dd>
