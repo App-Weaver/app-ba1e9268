@@ -3,6 +3,7 @@ import {
   BOARD_SIZE,
   NUDGE_SCORE_PENALTY,
   PAR_BONUS_AT_PAR,
+  PAR_BONUS_MAX,
   PAR_BONUS_PER_SLIDE,
   type Axis,
   type Coord,
@@ -34,7 +35,10 @@ export function computeParBonus(
   isFullPress = true,
 ): number {
   if (!isFullPress) return 0;
-  return Math.max(0, PAR_BONUS_AT_PAR + (parSlides - slidesUsed) * PAR_BONUS_PER_SLIDE);
+  return Math.min(
+    PAR_BONUS_MAX,
+    Math.max(0, PAR_BONUS_AT_PAR + (parSlides - slidesUsed) * PAR_BONUS_PER_SLIDE),
+  );
 }
 
 function createSnapshot(state: GameState): HistorySnapshot {

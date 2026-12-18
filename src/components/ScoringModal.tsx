@@ -149,7 +149,8 @@ export function ScoringModal({ variant, onClose }: ScoringModalProps) {
             <p className="mt-1 text-[11px] leading-snug text-[#5e5145]">
               Locking all 25 tiles awards{" "}
               <span className="font-mono font-bold text-[#231e1a]">+500</span> at Par,{" "}
-              <span className="font-mono font-bold text-[#2c6b4f]">+100</span> for each slide under Par, and{" "}
+              <span className="font-mono font-bold text-[#2c6b4f]">+100</span> for each slide under Par (capped at{" "}
+              <span className="font-mono font-bold text-[#2c6b4f]">+1,000</span>), and{" "}
               <span className="font-mono font-bold text-[#9e3b24]">−100</span> for each slide over Par (floored at{" "}
               <span className="font-mono font-bold text-[#231e1a]">0</span> — never subtracts earned word points). Finishing early with unlocked tiles earns 0 Par Bonus.
             </p>
