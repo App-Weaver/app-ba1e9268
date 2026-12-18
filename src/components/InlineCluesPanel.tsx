@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookText, Eye, EyeOff, Maximize2 } from "lucide-react";
 import { getSolutionClues } from "@/engine/generator";
 import type { GameState, SolutionClue } from "@/engine/types";
@@ -23,6 +23,33 @@ export function InlineCluesPanel({
   const isComplete = state.status === "full_press" || state.status === "proof_sheet";
   const [filter, setFilter] = useState<ClueFilter>("all");
   const [hiddenUnlockedKeys, setHiddenUnlockedKeys] = useState<Set<string>>(() => new Set());
+  const containerRef = useRef<HTMLElement | null>(null);
+  const [compactButtonMode, setCompactButtonMode] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const evaluateSpace = (height: number) => {
+      if (height <= 0) return;
+      const rootFontSize =
+        Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+      // Require enough vertical space for the Definitions header plus at least 2 clue rows
+      const minHeightForInline = Math.max(125, Math.round(rootFontSize * 8));
+      setCompactButtonMode(height < minHeightForInline);
+    };
+
+    evaluateSpace(el.getBoundingClientRect().height);
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        evaluateSpace(entry.contentRect.height);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const clues = useMemo(() => getSolutionClues(state.solutionGrid), [state.solutionGrid]);
   const acrossCount = useMemo(
@@ -71,11 +98,34 @@ export function InlineCluesPanel({
 
   return (
     <section
+      ref={containerRef}
       aria-label="Word definitions"
       data-testid="inline-clues-panel"
-      className="order-4 my-1 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs lg:order-none lg:my-0 lg:rounded-2xl lg:shadow-xs"
+      className={`order-4 my-1 flex min-h-0 flex-1 flex-col overflow-hidden lg:order-none lg:my-0 ${
+        compactButtonMode
+          ? "justify-center"
+          : "rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs lg:rounded-2xl lg:shadow-xs"
+      }`}
     >
-      {/* Compact Header & Direction Tabs */}
+      {compactButtonMode ? (
+        <button
+          type="button"
+          data-testid="open-definitions-button"
+          onClick={onExpandModal}
+          className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 py-1.5 text-xs font-bold text-[#231e1a] shadow-2xs transition hover:bg-[#efe6d8] active:scale-[0.98]"
+        >
+          <span className="flex items-center gap-1.5">
+            <BookText className="h-3.5 w-3.5 text-[#9e3b24]" />
+            <span>Definitions</span>
+          </span>
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#6e6053]">
+            <span>{clues.length} clues</span>
+            <Maximize2 className="h-3 w-3" />
+          </span>
+        </button>
+      ) : (
+        <>
+          {/* Compact Header & Direction Tabs */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#e8dece] px-2.5 py-1 lg:px-4 lg:py-2.5">
         <div className="flex items-center gap-1.5">
           <BookText className="h-3.5 w-3.5 text-[#9e3b24] lg:h-4 lg:w-4" />
@@ -193,6 +243,8 @@ export function InlineCluesPanel({
           );
         })}
       </ul>
+        </>
+      )}
     </section>
   );
 }

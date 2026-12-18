@@ -649,18 +649,13 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
       expect(largeUndoBox.y + largeUndoBox.height).toBeLessThanOrEqual(viewport.height);
     }
 
-    // Inline definitions panel stays readable and does not collapse or clip its list
+    // When vertical space is too tight for header + 2 clue items, Definitions switches to a modal button
+    await page.setViewportSize({ width: 390, height: 700 });
     const cluesPanel = page.getByTestId("inline-clues-panel");
     await expect(cluesPanel).toBeVisible();
-    const cluesBox = await cluesPanel.boundingBox();
-    expect(cluesBox).not.toBeNull();
-    if (cluesBox) {
-      expect(cluesBox.height).toBeGreaterThanOrEqual(80);
-    }
-
-    // Scrolling the definitions list reaches the last clue cleanly
-    const lastClue = cluesPanel.locator("ul li").last();
-    await lastClue.scrollIntoViewIfNeeded();
-    await expect(lastClue).toBeVisible();
+    const openDefsButton = page.getByTestId("open-definitions-button");
+    await expect(openDefsButton).toBeVisible();
+    await openDefsButton.click();
+    await expect(page.getByRole("dialog", { name: "Crossword Clues & Definitions" })).toBeVisible();
   });
 });
