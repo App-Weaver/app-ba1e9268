@@ -8,6 +8,7 @@ import {
   DEFAULT_PAR_SLIDES,
   DIFFICULTY_PRESETS,
   type Axis,
+  type GameVariant,
   type GeneratedBoard,
   type Grid,
   type PracticeDifficulty,
@@ -170,8 +171,9 @@ function buildInitialGrid(
   solution: readonly (readonly string[])[],
   rng: () => number,
   difficulty: PracticeDifficulty = "journeyman",
+  variant: GameVariant = "standard",
 ): Grid {
-  if (difficulty === "master") {
+  if (variant === "impossible" || difficulty === "master") {
     return solution.map((row, r) =>
       row.map(
         (letter, c): Tile => ({
@@ -227,15 +229,20 @@ function gridsHaveSameLetters(
 export interface GenerateBoardOptions {
   readonly parSlides?: number;
   readonly difficulty?: PracticeDifficulty;
+  readonly variant?: GameVariant;
 }
 
 export function generateBoard(
   seed: string,
   options?: number | GenerateBoardOptions,
 ): GeneratedBoard {
+  const variant: GameVariant =
+    typeof options === "object" && options?.variant ? options.variant : "standard";
+
   const testFactory = TEST_SEEDS[seed];
   if (testFactory) {
-    return testFactory();
+    const board = testFactory();
+    return { ...board, variant };
   }
 
   const difficulty: PracticeDifficulty =
@@ -248,7 +255,7 @@ export function generateBoard(
 
   const rng = createPrng(seed);
   const solutionGrid = constructSolutionGrid(rng);
-  let grid = buildInitialGrid(solutionGrid, rng, difficulty);
+  let grid = buildInitialGrid(solutionGrid, rng, difficulty, variant);
 
   const scrambleCount = randomInt(rng, preset.scrambleMin, preset.scrambleMax);
   // Favor gentle 1-tile shifts so words stay visually recognizable and approachable
@@ -291,6 +298,7 @@ export function generateBoard(
 
   return {
     seed,
+    variant,
     difficulty,
     grid,
     solutionGrid,

@@ -1,12 +1,14 @@
 import { skipWrapGrid } from "./skipWrap";
 import {
   BOARD_SIZE,
-  FULL_PRESS_BONUS,
-  UNUSED_SLIDE_BONUS,
+  MAX_STANDARD_NUDGES,
+  PAR_BONUS_AT_PAR,
+  PAR_BONUS_PER_SLIDE,
   type Axis,
   type Coord,
   type GameState,
   type GameStatus,
+  type GameVariant,
   type GeneratedBoard,
   type GolfMedal,
   type Grid,
@@ -26,6 +28,15 @@ export function countLockedTiles(grid: Grid): number {
   return count;
 }
 
+export function computeParBonus(
+  slidesUsed: number,
+  parSlides: number,
+  isFullPress = true,
+): number {
+  if (!isFullPress) return 0;
+  return Math.max(0, PAR_BONUS_AT_PAR + (parSlides - slidesUsed) * PAR_BONUS_PER_SLIDE);
+}
+
 function createSnapshot(state: GameState): HistorySnapshot {
   return {
     grid: state.grid,
@@ -35,6 +46,10 @@ function createSnapshot(state: GameState): HistorySnapshot {
     status: state.status,
     stampedWords: state.stampedWords,
     totalIntersections: state.totalIntersections,
+    stampCombo: state.stampCombo,
+    baseScoreTotal: state.baseScoreTotal,
+    crossBonusTotal: state.crossBonusTotal,
+    comboBonusTotal: state.comboBonusTotal,
   };
 }
 
@@ -54,8 +69,10 @@ export function formatParDelta(slidesUsed: number, parSlides: number): string {
 export function createGameState(
   board: GeneratedBoard,
   mode: "daily" | "practice" = "daily",
+  variantOverride?: GameVariant,
 ): GameState {
-  const validWords = findValidWords(board.grid);
+  const variant: GameVariant = variantOverride ?? board.variant ?? "standard";
+  const validWords = findValidWords(board.grid, variant, board.solutionGrid, 0);
   const lockedCount = countLockedTiles(board.grid);
   const status: GameStatus =
     lockedCount === BOARD_SIZE * BOARD_SIZE ? "full_press" : "playing";
@@ -63,6 +80,7 @@ export function createGameState(
   return {
     seed: board.seed,
     mode,
+    variant,
     difficulty: board.difficulty,
     grid: board.grid,
     initialGrid: board.grid,
@@ -76,9 +94,23 @@ export function createGameState(
     validWords,
     stampedWords: [],
     totalIntersections: 0,
+    stampCombo: 0,
+    nudgesUsed: 0,
+    baseScoreTotal: 0,
+    crossBonusTotal: 0,
+    comboBonusTotal: 0,
+    parBonus: 0,
     history: [],
     fullPressBonus: 0,
     unusedSlidesBonus: 0,
+  };
+}
+
+export function recordNudgeUsed(state: GameState): GameState {
+  if (state.variant !== "standard") return state;
+  return {
+    ...state,
+    nudgesUsed: Math.min(MAX_STANDARD_NUDGES, (state.nudgesUsed ?? 0) + 1),
   };
 }
 
@@ -105,7 +137,8 @@ export function applySlide(
 
   const nextSlidesUsed = state.slidesUsed + 1;
   const nextSlidesRemaining = Math.max(0, state.parSlides - nextSlidesUsed);
-  const nextValidWords = findValidWords(wrapped.grid);
+  // Any valid slide resets the consecutive stamp combo burst counter to 0
+  const nextValidWords = findValidWords(wrapped.grid, state.variant, state.solutionGrid, 0);
 
   return {
     moved: true,
@@ -114,6 +147,7 @@ export function applySlide(
       grid: wrapped.grid,
       slidesRemaining: nextSlidesRemaining,
       slidesUsed: nextSlidesUsed,
+      stampCombo: 0,
       status: "playing",
       validWords: nextValidWords,
       history: [...state.history, createSnapshot(state)],
@@ -136,7 +170,13 @@ export function stampWord(
     return { state, stamped: false, reason: "Puzzle is already complete." };
   }
 
-  const check = validateSelection(state.grid, coords);
+  const check = validateSelection(
+    state.grid,
+    coords,
+    state.variant,
+    state.solutionGrid,
+    state.stampCombo,
+  );
   if (!check.valid) {
     return { state, stamped: false, reason: check.reason };
   }
@@ -169,27 +209,35 @@ export function stampWord(
     }),
   );
 
+  const nextCombo = state.stampCombo + 1;
   const lockedCount = countLockedTiles(nextGrid);
-  const nextValidWords = findValidWords(nextGrid);
+  const nextValidWords = findValidWords(nextGrid, state.variant, state.solutionGrid, nextCombo);
 
   const record: StampedWordRecord = {
     word: validWord.word,
     axis: validWord.axis,
     coords: validWord.coords,
     multiplier: validWord.multiplier,
+    basePoints: validWord.basePoints,
+    crossStampBonus: validWord.crossStampBonus,
+    comboBonus: validWord.comboBonus,
+    comboCount: nextCombo,
+    perpendicularCrossCount: validWord.perpendicularCrossCount,
     points: validWord.totalPoints,
+    clueLabel: validWord.clueLabel,
   };
 
   let nextStatus: GameStatus = state.status;
-  let fullPressBonus = state.fullPressBonus;
-  let unusedSlidesBonus = state.unusedSlidesBonus;
+  let parBonus = state.parBonus;
+  const nextBaseScoreTotal = state.baseScoreTotal + validWord.basePoints;
+  const nextCrossBonusTotal = state.crossBonusTotal + validWord.crossStampBonus;
+  const nextComboBonusTotal = state.comboBonusTotal + validWord.comboBonus;
   let nextScore = state.score + validWord.totalPoints;
 
   if (lockedCount === BOARD_SIZE * BOARD_SIZE) {
     nextStatus = "full_press";
-    fullPressBonus = FULL_PRESS_BONUS;
-    unusedSlidesBonus = Math.max(0, state.parSlides - state.slidesUsed) * UNUSED_SLIDE_BONUS;
-    nextScore += fullPressBonus + unusedSlidesBonus;
+    parBonus = computeParBonus(state.slidesUsed, state.parSlides, true);
+    nextScore += parBonus;
   } else if (state.status === "final_stamp" && nextValidWords.length === 0) {
     nextStatus = "proof_sheet";
   }
@@ -205,9 +253,14 @@ export function stampWord(
       validWords: nextValidWords,
       stampedWords: [...state.stampedWords, record],
       totalIntersections: state.totalIntersections + addedIntersections,
+      stampCombo: nextCombo,
+      baseScoreTotal: nextBaseScoreTotal,
+      crossBonusTotal: nextCrossBonusTotal,
+      comboBonusTotal: nextComboBonusTotal,
+      parBonus,
       history: [...state.history, createSnapshot(state)],
-      fullPressBonus,
-      unusedSlidesBonus,
+      fullPressBonus: parBonus,
+      unusedSlidesBonus: 0,
     },
   };
 }
@@ -219,6 +272,9 @@ export function finishProofSheet(state: GameState): GameState {
   return {
     ...state,
     status: "proof_sheet",
+    parBonus: 0,
+    fullPressBonus: 0,
+    unusedSlidesBonus: 0,
     history: [...state.history, createSnapshot(state)],
   };
 }
@@ -237,7 +293,17 @@ export function undoMove(state: GameState): GameState {
     slidesRemaining: previous.slidesRemaining,
     slidesUsed: previous.slidesUsed,
     status: previous.status,
-    validWords: findValidWords(previous.grid),
+    stampCombo: previous.stampCombo,
+    baseScoreTotal: previous.baseScoreTotal,
+    crossBonusTotal: previous.crossBonusTotal,
+    comboBonusTotal: previous.comboBonusTotal,
+    parBonus: 0,
+    validWords: findValidWords(
+      previous.grid,
+      state.variant,
+      state.solutionGrid,
+      previous.stampCombo,
+    ),
     stampedWords: previous.stampedWords,
     totalIntersections: previous.totalIntersections,
     history: nextHistory,
@@ -262,7 +328,11 @@ export function generateShareGrid(grid: Grid): string {
 
 export function generateShareText(state: GameState): string {
   const locked = countLockedTiles(state.grid);
-  const label = state.mode === "daily" ? `Daily Press ${state.seed}` : `Practice #${state.seed}`;
+  const variantLabel = state.variant === "impossible" ? "Impossible" : "Standard";
+  const label =
+    state.mode === "daily"
+      ? `Daily ${variantLabel} ${state.seed}`
+      : `Practice ${variantLabel} #${state.seed}`;
   const medal = computeGolfMedal(state.slidesUsed, state.parSlides);
   const medalLabel =
     medal === "gold" ? "Gold Stamp" : medal === "silver" ? "Silver Stamp" : "Bronze Stamp";

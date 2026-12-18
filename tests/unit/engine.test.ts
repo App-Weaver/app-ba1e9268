@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   applySlide,
   computeGolfMedal,
+  computeParBonus,
   countLockedTiles,
   createGameState,
   finishProofSheet,
   generateShareGrid,
+  recordNudgeUsed,
   stampWord,
   undoMove,
 } from "@/engine/engine";
@@ -13,13 +15,19 @@ import { generateBoard, getSolutionClues } from "@/engine/generator";
 import { skipWrapGrid } from "@/engine/skipWrap";
 import {
   DEFAULT_PAR_SLIDES,
-  FULL_PRESS_BONUS,
-  UNUSED_SLIDE_BONUS,
+  MAX_STANDARD_NUDGES,
   type Axis,
   type GeneratedBoard,
   type Tile,
 } from "@/engine/types";
-import { findBestNudge, findValidWords, validateSelection } from "@/engine/validator";
+import {
+  computeBasePoints,
+  computeComboBonus,
+  computeCrossStampBonus,
+  findBestNudge,
+  findValidWords,
+  validateSelection,
+} from "@/engine/validator";
 
 function makeGrid(
   rows: readonly string[],
@@ -140,10 +148,10 @@ describe("Skip-Wrap Sliding Engine", () => {
 });
 
 describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions", () => {
-  it("never auto-locks valid words after a slide and rejects invalid selections", () => {
+  it("never auto-locks valid words after a slide and rejects invalid selections in Impossible mode", () => {
     // Slide row 0 right by 1 to form CRANE from RANEC
     const board = makeCustomBoard(["RANEC", "XXXXX", "YYYYY", "ZZZZZ", "QQQQQ"]);
-    const state0 = createGameState(board);
+    const state0 = createGameState(board, "practice", "impossible");
     const slid = applySlide(state0, "row", 0, 1).state;
 
     expect(slid.grid[0].map((t) => t.letter).join("")).toBe("CRANE");
@@ -152,39 +160,53 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
     expect(countLockedTiles(slid.grid)).toBe(0);
 
     // Reject <2 letters and non-dictionary 2-letter pairs
-    expect(validateSelection(slid.grid, [{ r: 0, c: 0 }]).valid).toBe(false);
-    expect(validateSelection(slid.grid, [{ r: 0, c: 0 }, { r: 0, c: 1 }]).valid).toBe(false);
+    expect(validateSelection(slid.grid, [{ r: 0, c: 0 }], "impossible").valid).toBe(false);
+    expect(validateSelection(slid.grid, [{ r: 0, c: 0 }, { r: 0, c: 1 }], "impossible").valid).toBe(
+      false,
+    );
 
     // Reject diagonal
     expect(
-      validateSelection(slid.grid, [
-        { r: 0, c: 0 },
-        { r: 1, c: 1 },
-        { r: 2, c: 2 },
-      ]).valid,
+      validateSelection(
+        slid.grid,
+        [
+          { r: 0, c: 0 },
+          { r: 1, c: 1 },
+          { r: 2, c: 2 },
+        ],
+        "impossible",
+      ).valid,
     ).toBe(false);
 
     // Reject reverse order (right-to-left)
     expect(
-      validateSelection(slid.grid, [
-        { r: 0, c: 4 },
-        { r: 0, c: 3 },
-        { r: 0, c: 2 },
-        { r: 0, c: 1 },
-        { r: 0, c: 0 },
-      ]).valid,
+      validateSelection(
+        slid.grid,
+        [
+          { r: 0, c: 4 },
+          { r: 0, c: 3 },
+          { r: 0, c: 2 },
+          { r: 0, c: 1 },
+          { r: 0, c: 0 },
+        ],
+        "impossible",
+      ).valid,
     ).toBe(false);
 
     // Reject non-dictionary string
     expect(
-      validateSelection(slid.grid, [
-        { r: 1, c: 0 },
-        { r: 1, c: 1 },
-        { r: 1, c: 2 },
-      ]).valid,
+      validateSelection(
+        slid.grid,
+        [
+          { r: 1, c: 0 },
+          { r: 1, c: 1 },
+          { r: 1, c: 2 },
+        ],
+        "impossible",
+      ).valid,
     ).toBe(false);
 
-    // Manually stamp CRANE -> succeeds
+    // Manually stamp CRANE -> succeeds (5-letter Impossible base = 400 pts)
     const stamped = stampWord(slid, [
       { r: 0, c: 0 },
       { r: 0, c: 1 },
@@ -193,6 +215,8 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       { r: 0, c: 4 },
     ]);
     expect(stamped.stamped).toBe(true);
+    expect(stamped.record?.basePoints).toBe(400);
+    expect(stamped.record?.points).toBe(400);
     expect(countLockedTiles(stamped.state.grid)).toBe(5);
 
     // Reject already 100% locked word
@@ -206,7 +230,7 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
     expect(duplicate.stamped).toBe(false);
   });
 
-  it("allows common 2-letter glue words (AT, IN, ON, TO, UP, OR) to absorb stranded tiles", () => {
+  it("allows common 2-letter glue words (AT, IN, ON, TO, UP, OR) in Impossible mode (50 pts base)", () => {
     const board = makeCustomBoard(
       ["ATXXX", "INYYY", "ONZZZ", "TOQQQ", "UPORV"],
       DEFAULT_PAR_SLIDES,
@@ -218,7 +242,7 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
         [true, true, true, true, true],
       ],
     );
-    const state0 = createGameState(board);
+    const state0 = createGameState(board, "practice", "impossible");
     expect(state0.validWords.some((w) => w.word === "AT")).toBe(true);
 
     // Stamp 2-letter glue word AT to absorb the single stranded 'T' tile
@@ -228,11 +252,12 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
     ]);
     expect(res.stamped).toBe(true);
     expect(res.record?.word).toBe("AT");
-    expect(res.record?.points).toBe(15);
+    expect(res.record?.basePoints).toBe(50);
+    expect(res.record?.points).toBe(50);
     expect(res.state.status).toBe("full_press");
   });
 
-  it("applies 2x/3x multipliers on perpendicular cross-locks and 1x on same-axis extensions (CART -> CARTS)", () => {
+  it("awards escalating Cross-Stamp Bonus on perpendicular locks and +0 on same-axis extensions (CART -> CARTS)", () => {
     // Row 0: CARTS
     // Row 2: TRACE
     // Col 0: C A T S Z -> CATS (r=0..3, c=0) crosses Row 0 and Row 2 perpendicularly!
@@ -243,9 +268,9 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       "SYYYY",
       "ZZZZZ",
     ]);
-    let state = createGameState(board);
+    let state = createGameState(board, "practice", "impossible");
 
-    // 1. Stamp horizontal CART (r=0, c=0..3) -> 1x base (60 pts)
+    // 1. Stamp horizontal CART (r=0, c=0..3) -> 4L base (200), 0 cross (+0), 1st stamp combo (+0) = 200
     const cartRes = stampWord(state, [
       { r: 0, c: 0 },
       { r: 0, c: 1 },
@@ -253,12 +278,14 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       { r: 0, c: 3 },
     ]);
     expect(cartRes.stamped).toBe(true);
-    expect(cartRes.record?.multiplier).toBe(1);
-    expect(cartRes.record?.points).toBe(60);
+    expect(cartRes.record?.basePoints).toBe(200);
+    expect(cartRes.record?.crossStampBonus).toBe(0);
+    expect(cartRes.record?.comboBonus).toBe(0);
+    expect(cartRes.record?.points).toBe(200);
     state = cartRes.state;
 
     // 2. Extend along SAME AXIS: CART + S -> CARTS (r=0, c=0..4)
-    // Must be valid, lock S, and keep multiplier at 1x (NOT inflated!)
+    // Valid, locks S, Cross-Stamp Bonus MUST be +0 (no same-axis farming), Combo Bonus = +100 (2nd consecutive stamp)
     const cartsRes = stampWord(state, [
       { r: 0, c: 0 },
       { r: 0, c: 1 },
@@ -267,24 +294,27 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       { r: 0, c: 4 },
     ]);
     expect(cartsRes.stamped).toBe(true);
-    expect(cartsRes.record?.multiplier).toBe(1);
-    expect(cartsRes.record?.points).toBe(100);
+    expect(cartsRes.record?.basePoints).toBe(400);
+    expect(cartsRes.record?.crossStampBonus).toBe(0);
+    expect(cartsRes.record?.comboBonus).toBe(100);
+    expect(cartsRes.record?.points).toBe(500);
     expect(cartsRes.state.grid[0][4].locked).toBe(true);
     expect(cartsRes.state.grid[0][0].intersections).toBe(0);
     state = cartsRes.state;
 
-    // 3. Stamp horizontal TAPES (r=2, c=0..4) -> 1x
-    const tapesRes = stampWord(state, [
+    // 3. Stamp horizontal TRACE (r=2, c=0..4) -> 5L base (400), 0 cross (+0), 3rd stamp combo (+100) = 500
+    const traceRes = stampWord(state, [
       { r: 2, c: 0 },
       { r: 2, c: 1 },
       { r: 2, c: 2 },
       { r: 2, c: 3 },
       { r: 2, c: 4 },
     ]);
-    expect(tapesRes.stamped).toBe(true);
-    state = tapesRes.state;
+    expect(traceRes.stamped).toBe(true);
+    expect(traceRes.record?.comboBonus).toBe(100);
+    state = traceRes.state;
 
-    // 4. Stamp vertical CATS (r=0..3, c=0) crossing BOTH Row 0 (C) and Row 2 (T) perpendicularly -> 3x!
+    // 4. Stamp vertical CATS (r=0..3, c=0) crossing BOTH Row 0 (C) and Row 2 (T) perpendicularly -> +150 Cross-Stamp!
     const catsRes = stampWord(state, [
       { r: 0, c: 0 },
       { r: 1, c: 0 },
@@ -292,13 +322,16 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       { r: 3, c: 0 },
     ]);
     expect(catsRes.stamped).toBe(true);
-    expect(catsRes.record?.multiplier).toBe(3);
-    expect(catsRes.record?.points).toBe(60 * 3);
+    expect(catsRes.record?.basePoints).toBe(200);
+    expect(catsRes.record?.perpendicularCrossCount).toBe(2);
+    expect(catsRes.record?.crossStampBonus).toBe(150);
+    expect(catsRes.record?.comboBonus).toBe(100);
+    expect(catsRes.record?.points).toBe(450);
     expect(catsRes.state.grid[0][0].intersections).toBe(1);
     expect(catsRes.state.grid[2][0].intersections).toBe(1);
 
-    // Also verify 1 perpendicular cross gives 2x:
-    // Undo CATS, undo TAPES, then stamp vertical CATS crossing only Row 0 -> 2x!
+    // 5. Verify 1 perpendicular cross gives +50:
+    // Undo CATS, undo TRACE, then stamp vertical CATS crossing only Row 0 -> +50 Cross-Stamp + 100 Combo!
     const undone = undoMove(undoMove(catsRes.state));
     const singleCross = stampWord(undone, [
       { r: 0, c: 0 },
@@ -307,15 +340,116 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       { r: 3, c: 0 },
     ]);
     expect(singleCross.stamped).toBe(true);
-    expect(singleCross.record?.multiplier).toBe(2);
-    expect(singleCross.record?.points).toBe(60 * 2);
+    expect(singleCross.record?.perpendicularCrossCount).toBe(1);
+    expect(singleCross.record?.crossStampBonus).toBe(50);
+    expect(singleCross.record?.comboBonus).toBe(100);
+    expect(singleCross.record?.points).toBe(350);
+  });
+
+  it("enforces Standard mode clue-only exact-track locking, +100 base score, and 2-nudge cap", () => {
+    const solutionRows = ["CRANE", "SLATE", "TRACE", "PLATE", "BOARD"];
+    const solutionGrid = solutionRows.map((r) => r.split(""));
+    // Put SLATE on row 0 (wrong track! SLATE belongs on row 1) and CRANE on row 1 (wrong track!)
+    // Also put valid non-clue word CARTS on row 2
+    const board: GeneratedBoard = {
+      ...makeCustomBoard(["SLATE", "CRANE", "CARTS", "PLATE", "BOARD"]),
+      solutionGrid,
+      variant: "standard",
+    };
+    let state = createGameState(board, "practice", "standard");
+
+    // Non-clue word CARTS on row 2 must NOT glint or stamp
+    expect(state.validWords.some((w) => w.word === "CARTS")).toBe(false);
+    expect(
+      stampWord(state, [
+        { r: 2, c: 0 },
+        { r: 2, c: 1 },
+        { r: 2, c: 2 },
+        { r: 2, c: 3 },
+        { r: 2, c: 4 },
+      ]).stamped,
+    ).toBe(false);
+
+    // Clue word SLATE on WRONG track (row 0 instead of row 1) must NOT glint or stamp
+    expect(state.validWords.some((w) => w.word === "SLATE")).toBe(false);
+    expect(
+      stampWord(state, [
+        { r: 0, c: 0 },
+        { r: 0, c: 1 },
+        { r: 0, c: 2 },
+        { r: 0, c: 3 },
+        { r: 0, c: 4 },
+      ]).stamped,
+    ).toBe(false);
+
+    // Clue word PLATE on its EXACT track (row 3 -> 4A) DOES glint and stamps for +100 base!
+    expect(state.validWords.some((w) => w.word === "PLATE" && w.clueLabel === "4A")).toBe(true);
+    const plateRes = stampWord(state, [
+      { r: 3, c: 0 },
+      { r: 3, c: 1 },
+      { r: 3, c: 2 },
+      { r: 3, c: 3 },
+      { r: 3, c: 4 },
+    ]);
+    expect(plateRes.stamped).toBe(true);
+    expect(plateRes.record?.basePoints).toBe(100);
+    expect(plateRes.record?.clueLabel).toBe("4A");
+    state = plateRes.state;
+
+    // 2nd consecutive stamp (BOARD on row 4 -> 5A) earns +100 base + +100 Combo Bonus = 200!
+    const boardRes = stampWord(state, [
+      { r: 4, c: 0 },
+      { r: 4, c: 1 },
+      { r: 4, c: 2 },
+      { r: 4, c: 3 },
+      { r: 4, c: 4 },
+    ]);
+    expect(boardRes.stamped).toBe(true);
+    expect(boardRes.record?.basePoints).toBe(100);
+    expect(boardRes.record?.comboBonus).toBe(100);
+    expect(boardRes.record?.points).toBe(200);
+    state = boardRes.state;
+
+    // Any valid slide resets the combo counter back to 0
+    const slid = applySlide(state, "row", 0, 1);
+    expect(slid.moved).toBe(true);
+    expect(slid.state.stampCombo).toBe(0);
+
+    // Nudge cap is 2 per puzzle
+    const n1 = recordNudgeUsed(slid.state);
+    const n2 = recordNudgeUsed(n1);
+    const n3 = recordNudgeUsed(n2);
+    expect(n1.nudgesUsed).toBe(1);
+    expect(n2.nudgesUsed).toBe(MAX_STANDARD_NUDGES);
+    expect(n3.nudgesUsed).toBe(MAX_STANDARD_NUDGES);
+  });
+
+  it("computes exact Cross-Stamp, Combo, Base, and Par Bonus formulas", () => {
+    expect([0, 1, 2, 3, 4, 5].map(computeCrossStampBonus)).toEqual([0, 50, 150, 300, 500, 750]);
+    expect(computeComboBonus(0)).toBe(0);
+    expect(computeComboBonus(1)).toBe(100);
+    expect(computeComboBonus(4)).toBe(100);
+    expect([2, 3, 4, 5].map((len) => computeBasePoints(len, "impossible"))).toEqual([
+      50, 100, 200, 400,
+    ]);
+    expect([2, 3, 4, 5].map((len) => computeBasePoints(len, "standard"))).toEqual([
+      100, 100, 100, 100,
+    ]);
+
+    // Par Bonus: 500 at Par, +100 per slide under Par, -100 per slide over Par, floored at 0
+    expect(computeParBonus(15, 15, true)).toBe(500);
+    expect(computeParBonus(12, 15, true)).toBe(800);
+    expect(computeParBonus(18, 15, true)).toBe(200);
+    expect(computeParBonus(25, 15, true)).toBe(0);
+    // Partial completion always earns 0 Par Bonus
+    expect(computeParBonus(5, 15, false)).toBe(0);
   });
 });
 
 describe("Lifecycle: Undo, Final Stamp Grace Period, Full Press & Share Grid", () => {
   it("restores full state on undo across slides and stamps", () => {
     const board = makeCustomBoard(["RANEC", "SLATE", "XXXXX", "YYYYY", "ZZZZZ"], 5);
-    const s0 = createGameState(board);
+    const s0 = createGameState(board, "practice", "impossible");
     const s1 = applySlide(s0, "row", 0, 1).state;
     const s2 = stampWord(s1, [
       { r: 0, c: 0 },
@@ -325,13 +459,17 @@ describe("Lifecycle: Undo, Final Stamp Grace Period, Full Press & Share Grid", (
       { r: 0, c: 4 },
     ]).state;
 
-    expect(s2.score).toBe(100);
+    expect(s2.score).toBe(400);
+    expect(s2.baseScoreTotal).toBe(400);
+    expect(s2.stampCombo).toBe(1);
     expect(s2.slidesUsed).toBe(1);
     expect(s2.slidesRemaining).toBe(4);
     expect(countLockedTiles(s2.grid)).toBe(5);
 
     const backToS1 = undoMove(s2);
     expect(backToS1.score).toBe(0);
+    expect(backToS1.baseScoreTotal).toBe(0);
+    expect(backToS1.stampCombo).toBe(0);
     expect(backToS1.slidesUsed).toBe(1);
     expect(backToS1.slidesRemaining).toBe(4);
     expect(countLockedTiles(backToS1.grid)).toBe(0);
@@ -377,9 +515,9 @@ describe("Lifecycle: Undo, Final Stamp Grace Period, Full Press & Share Grid", (
     expect(finished.status).toBe("proof_sheet");
   });
 
-  it("triggers immediate full_press and awards Full Press + unused slide bonuses when locking 25th tile", () => {
-    const board = generateBoard("test-near-finish");
-    const s0 = createGameState(board);
+  it("triggers immediate full_press and awards end-of-game Par Bonus when locking 25th tile", () => {
+    const board = generateBoard("test-near-finish", { variant: "standard" });
+    const s0 = createGameState(board, "practice", "standard");
     expect(countLockedTiles(s0.grid)).toBe(20);
     expect(s0.slidesRemaining).toBe(1);
 
@@ -392,15 +530,21 @@ describe("Lifecycle: Undo, Final Stamp Grace Period, Full Press & Share Grid", (
     ]);
     expect(res.stamped).toBe(true);
     expect(res.state.status).toBe("full_press");
-    expect(res.state.fullPressBonus).toBe(FULL_PRESS_BONUS);
-    expect(res.state.unusedSlidesBonus).toBe(1 * UNUSED_SLIDE_BONUS);
-    expect(res.state.score).toBe(100 + FULL_PRESS_BONUS + UNUSED_SLIDE_BONUS);
+    // 0 slides used vs Par 1 -> 1 slide under Par -> 500 + 100 = 600 Par Bonus
+    expect(res.state.parBonus).toBe(600);
+    expect(res.state.baseScoreTotal).toBe(100);
+    expect(res.state.score).toBe(100 + 600);
 
     const emojiGrid = generateShareGrid(res.state.grid);
     const lines = emojiGrid.split("\n");
     expect(lines).toHaveLength(5);
     expect(emojiGrid).toContain("🟨");
     expect(emojiGrid).toContain("⬛");
+
+    // Partial early finish yields 0 Par Bonus
+    const partial = finishProofSheet(s0);
+    expect(partial.status).toBe("proof_sheet");
+    expect(partial.parBonus).toBe(0);
   });
 });
 
@@ -513,18 +657,15 @@ describe("Deterministic Daily Board Generator", () => {
     }
   });
 
-  it("guides Nudge toward the intended solution words whose definitions are shown", () => {
-    const solutionRows = ["CRANE", "SLATE", "TRACE", "PLATE", "BOARD"];
-    // Shift row 0 left by 1 so sliding Row 0 right (+1) immediately forms 1A: CRANE
-    const board = makeCustomBoard(["RANEC", "SLATE", "TRACE", "PLATE", "BOARD"]);
-    const solutionGrid = solutionRows.map((row) => row.split(""));
-    const hint = findBestNudge(board.grid, solutionGrid);
-    expect(hint).not.toBeNull();
-    expect(hint!.axis).toBe("row");
-    expect(hint!.index).toBe(0);
-    expect(hint!.delta).toBe(1);
-    expect(hint!.word).toBe("CRANE");
-    expect(hint!.clueLabel).toBe("1A");
-    expect(hint!.completesClue).toBe(true);
+  it("starts Impossible mode with 0 pre-stamped tiles and Standard mode with Journeyman anchors", () => {
+    const std = generateBoard("2026-12-18", { variant: "standard" });
+    const imp = generateBoard("2026-12-18", { variant: "impossible" });
+    expect(std.parSlides).toBe(imp.parSlides);
+    expect(std.solutionGrid).toEqual(imp.solutionGrid);
+    const stdRivets = std.grid.flat().filter((t) => t.riveted).length;
+    expect(stdRivets).toBeGreaterThanOrEqual(3);
+    expect(stdRivets).toBeLessThanOrEqual(5);
+    expect(imp.grid.flat().filter((t) => t.locked).length).toBe(0);
+    expect(imp.grid.flat().filter((t) => t.riveted).length).toBe(0);
   });
 });

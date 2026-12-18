@@ -3,16 +3,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { computeGolfMedal, countLockedTiles, generateShareGrid } from "@/engine/engine";
 import { generateBoard } from "@/engine/generator";
-import type { GameState } from "@/engine/types";
+import type { GameState, GameVariant } from "@/engine/types";
+import { findValidWords } from "@/engine/validator";
 import {
   EMPTY_META_STATS,
+  EMPTY_PER_MODE_STATS,
   type CompletedRunSummary,
   type GolfMedal,
+  type PerModeMetaStats,
   type PressMetaStats,
 } from "@/lib/mastery";
 
-const META_KEY = "letterpress_lock_meta_v1";
+const LEGACY_META_KEY = "letterpress_lock_meta_v1";
+const META_V2_PREFIX = "letterpress_lock_meta_v2:";
 const RUN_PREFIX = "letterpress_lock_run_v1:";
+const ACTIVE_PRACTICE_PREFIX = "letterpress_lock_active_practice_v1:";
 const PLAYER_NAME_KEY = "letterpress_lock_player_name_v1";
 const AUTO_POSTED_KEY = "letterpress_lock_lb_posted_v1";
 
@@ -57,24 +62,70 @@ export function savePlayerName(name: string): void {
   }
 }
 
-export function loadSavedGame(seed: string, mode: "daily" | "practice"): GameState | null {
+export function loadActivePracticeSeed(variant: GameVariant): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(`${ACTIVE_PRACTICE_PREFIX}${variant}`) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadSavedGame(
+  seed: string,
+  mode: "daily" | "practice",
+  variant: GameVariant = "standard",
+): GameState | null {
   if (typeof window === "undefined") return null;
   // Never restore stale saved state for deterministic test seeds
   if (seed.startsWith("test-")) return null;
   try {
-    const raw = window.localStorage.getItem(`${RUN_PREFIX}${mode}:${seed}`);
+    let raw = window.localStorage.getItem(`${RUN_PREFIX}${mode}:${variant}:${seed}`);
+    if (!raw && variant === "standard") {
+      raw = window.localStorage.getItem(`${RUN_PREFIX}${mode}:${seed}`);
+    }
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as GameState;
+    const parsed = JSON.parse(raw) as Partial<GameState>;
     if (parsed && parsed.seed === seed && Array.isArray(parsed.grid) && parsed.grid.length === 5) {
-      if (!Array.isArray(parsed.initialGrid) || !Array.isArray(parsed.inverseMoves)) {
-        const fresh = generateBoard(seed, { difficulty: parsed.difficulty });
-        return {
-          ...parsed,
-          initialGrid: fresh.grid,
-          inverseMoves: fresh.inverseMoves,
-        };
+      const resolvedVariant: GameVariant = parsed.variant ?? variant;
+      const stampCombo = Number(parsed.stampCombo) || 0;
+      const nudgesUsed = Number(parsed.nudgesUsed) || 0;
+      const baseScoreTotal = Number(parsed.baseScoreTotal) || 0;
+      const crossBonusTotal = Number(parsed.crossBonusTotal) || 0;
+      const comboBonusTotal = Number(parsed.comboBonusTotal) || 0;
+      const parBonus = Number(parsed.parBonus) || 0;
+
+      let initialGrid = parsed.initialGrid;
+      let inverseMoves = parsed.inverseMoves;
+      let solutionGrid = parsed.solutionGrid;
+
+      if (
+        !Array.isArray(initialGrid) ||
+        !Array.isArray(inverseMoves) ||
+        !Array.isArray(solutionGrid)
+      ) {
+        const fresh = generateBoard(seed, { difficulty: parsed.difficulty, variant: resolvedVariant });
+        initialGrid = initialGrid ?? fresh.grid;
+        inverseMoves = inverseMoves ?? fresh.inverseMoves;
+        solutionGrid = solutionGrid ?? fresh.solutionGrid;
       }
-      return parsed;
+
+      const validWords = findValidWords(parsed.grid, resolvedVariant, solutionGrid, stampCombo);
+
+      return {
+        ...(parsed as GameState),
+        variant: resolvedVariant,
+        initialGrid,
+        inverseMoves,
+        solutionGrid,
+        validWords,
+        stampCombo,
+        nudgesUsed,
+        baseScoreTotal,
+        crossBonusTotal,
+        comboBonusTotal,
+        parBonus,
+      };
     }
     return null;
   } catch {
@@ -86,17 +137,21 @@ export function saveGameProgress(state: GameState): void {
   if (typeof window === "undefined") return;
   if (state.seed.startsWith("test-")) return;
   try {
-    window.localStorage.setItem(`${RUN_PREFIX}${state.mode}:${state.seed}`, JSON.stringify(state));
+    window.localStorage.setItem(
+      `${RUN_PREFIX}${state.mode}:${state.variant}:${state.seed}`,
+      JSON.stringify(state),
+    );
+    if (state.mode === "practice") {
+      window.localStorage.setItem(`${ACTIVE_PRACTICE_PREFIX}${state.variant}`, state.seed);
+    }
   } catch {
     // Ignore quota errors
   }
 }
 
-export function readLocalMeta(): PressMetaStats {
-  if (typeof window === "undefined") return EMPTY_META_STATS;
+function parseMetaStats(raw: string | null): PressMetaStats {
+  if (!raw) return EMPTY_META_STATS;
   try {
-    const raw = window.localStorage.getItem(META_KEY);
-    if (!raw) return EMPTY_META_STATS;
     const parsed = JSON.parse(raw) as Partial<PressMetaStats>;
     const rawDailyMedals =
       parsed.dailyMedals && typeof parsed.dailyMedals === "object"
@@ -128,12 +183,33 @@ export function readLocalMeta(): PressMetaStats {
   }
 }
 
+export function readLocalMeta(variant: GameVariant = "standard"): PressMetaStats {
+  if (typeof window === "undefined") return EMPTY_META_STATS;
+  try {
+    const raw = window.localStorage.getItem(`${META_V2_PREFIX}${variant}`);
+    if (raw) return parseMetaStats(raw);
+    if (variant === "standard") {
+      return parseMetaStats(window.localStorage.getItem(LEGACY_META_KEY));
+    }
+    return EMPTY_META_STATS;
+  } catch {
+    return EMPTY_META_STATS;
+  }
+}
+
+export function readAllModeMeta(): PerModeMetaStats {
+  return {
+    standard: readLocalMeta("standard"),
+    impossible: readLocalMeta("impossible"),
+  };
+}
+
 export function getRunKey(state: GameState): string {
-  return `${state.mode}:${state.seed}:${state.status}:${state.score}`;
+  return `${state.mode}:${state.variant}:${state.seed}:${state.status}:${state.score}`;
 }
 
 export function usePersistence(isSignedIn: boolean) {
-  const [metaStats, setMetaStats] = useState<PressMetaStats>(EMPTY_META_STATS);
+  const [modeStats, setModeStats] = useState<PerModeMetaStats>(EMPTY_PER_MODE_STATS);
   const [recordedKeys, setRecordedKeys] = useState<Set<string>>(() => new Set());
   const [autoPostedRuns, setAutoPostedRuns] = useState<Record<string, string>>({});
 
@@ -141,7 +217,7 @@ export function usePersistence(isSignedIn: boolean) {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      setMetaStats(readLocalMeta());
+      setModeStats(readAllModeMeta());
       setAutoPostedRuns(readAutoPostedMap());
     });
     return () => {
@@ -159,10 +235,12 @@ export function usePersistence(isSignedIn: boolean) {
 
       const lockedTiles = countLockedTiles(state.grid);
       const isDaily = state.mode === "daily";
+      const variant: GameVariant = state.variant ?? "standard";
       const medal = computeGolfMedal(state.slidesUsed, state.parSlides);
       const medalRank: Record<GolfMedal, number> = { gold: 3, silver: 2, bronze: 1 };
 
-      setMetaStats((prev) => {
+      setModeStats((prevAll) => {
+        const prev = prevAll[variant];
         const alreadyCompletedDaily = isDaily && prev.completedDailySeeds.includes(state.seed);
         const nextDailySeeds =
           isDaily && !alreadyCompletedDaily
@@ -180,6 +258,7 @@ export function usePersistence(isSignedIn: boolean) {
         const summary: CompletedRunSummary = {
           seed: state.seed,
           mode: state.mode,
+          variant,
           status: state.status === "full_press" ? "full_press" : "proof_sheet",
           score: state.score,
           slidesUsed: state.slidesUsed,
@@ -190,7 +269,7 @@ export function usePersistence(isSignedIn: boolean) {
           completedAt: new Date().toISOString(),
         };
 
-        const next: PressMetaStats = {
+        const nextModeStats: PressMetaStats = {
           totalRuns: prev.totalRuns + 1,
           totalDailiesCompleted: nextDailySeeds.length,
           totalFullPresses: prev.totalFullPresses + (state.status === "full_press" ? 1 : 0),
@@ -208,11 +287,18 @@ export function usePersistence(isSignedIn: boolean) {
         };
 
         try {
-          window.localStorage.setItem(META_KEY, JSON.stringify(next));
+          window.localStorage.setItem(`${META_V2_PREFIX}${variant}`, JSON.stringify(nextModeStats));
+          if (variant === "standard") {
+            window.localStorage.setItem(LEGACY_META_KEY, JSON.stringify(nextModeStats));
+          }
         } catch {
           // Ignore storage errors
         }
-        return next;
+
+        return {
+          ...prevAll,
+          [variant]: nextModeStats,
+        };
       });
 
       if (isDaily && !state.seed.startsWith("test-")) {
@@ -228,7 +314,7 @@ export function usePersistence(isSignedIn: boolean) {
               playerName: savedName,
               seed: state.seed,
               mode: "daily",
-              difficulty: state.difficulty ?? "journeyman",
+              difficulty: variant,
               medal,
               score: state.score,
               slidesUsed: state.slidesUsed,
@@ -262,8 +348,12 @@ export function usePersistence(isSignedIn: boolean) {
     [isSignedIn, recordedKeys],
   );
 
+  const totalRunsAllModes = modeStats.standard.totalRuns + modeStats.impossible.totalRuns;
+
   return {
-    metaStats,
+    modeStats,
+    metaStats: modeStats.standard,
+    totalRunsAllModes,
     autoPostedRuns,
     recordCompletedRun,
   };

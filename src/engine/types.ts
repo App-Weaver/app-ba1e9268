@@ -18,6 +18,8 @@ export type Grid = readonly (readonly Tile[])[];
 
 export type GameStatus = "playing" | "final_stamp" | "full_press" | "proof_sheet";
 
+export type GameVariant = "standard" | "impossible";
+
 export type GolfMedal = "gold" | "silver" | "bronze";
 
 export type PracticeDifficulty = "apprentice" | "journeyman" | "master";
@@ -79,7 +81,10 @@ export interface ValidWord {
   readonly perpendicularCrossCount: number;
   readonly multiplier: number;
   readonly basePoints: number;
+  readonly crossStampBonus: number;
+  readonly comboBonus: number;
   readonly totalPoints: number;
+  readonly clueLabel?: string;
 }
 
 export interface StampedWordRecord {
@@ -87,7 +92,13 @@ export interface StampedWordRecord {
   readonly axis: Axis;
   readonly coords: readonly Coord[];
   readonly multiplier: number;
+  readonly basePoints: number;
+  readonly crossStampBonus: number;
+  readonly comboBonus: number;
+  readonly comboCount: number;
+  readonly perpendicularCrossCount: number;
   readonly points: number;
+  readonly clueLabel?: string;
   readonly bonusSlideAwarded?: boolean;
 }
 
@@ -108,11 +119,16 @@ export interface HistorySnapshot {
   readonly status: GameStatus;
   readonly stampedWords: readonly StampedWordRecord[];
   readonly totalIntersections: number;
+  readonly stampCombo: number;
+  readonly baseScoreTotal: number;
+  readonly crossBonusTotal: number;
+  readonly comboBonusTotal: number;
 }
 
 export interface GameState {
   readonly seed: string;
   readonly mode: "daily" | "practice";
+  readonly variant: GameVariant;
   readonly difficulty?: PracticeDifficulty;
   readonly grid: Grid;
   readonly initialGrid: Grid;
@@ -126,6 +142,12 @@ export interface GameState {
   readonly validWords: readonly ValidWord[];
   readonly stampedWords: readonly StampedWordRecord[];
   readonly totalIntersections: number;
+  readonly stampCombo: number;
+  readonly nudgesUsed: number;
+  readonly baseScoreTotal: number;
+  readonly crossBonusTotal: number;
+  readonly comboBonusTotal: number;
+  readonly parBonus: number;
   readonly history: readonly HistorySnapshot[];
   readonly fullPressBonus: number;
   readonly unusedSlidesBonus: number;
@@ -133,6 +155,7 @@ export interface GameState {
 
 export interface GeneratedBoard {
   readonly seed: string;
+  readonly variant?: GameVariant;
   readonly difficulty?: PracticeDifficulty;
   readonly grid: Grid;
   readonly solutionGrid: readonly (readonly string[])[];
@@ -143,5 +166,10 @@ export interface GeneratedBoard {
 
 export const BOARD_SIZE = 5;
 export const DEFAULT_PAR_SLIDES = 15;
+export const MAX_STANDARD_NUDGES = 2;
+export const PAR_BONUS_AT_PAR = 500;
+export const PAR_BONUS_PER_SLIDE = 100;
+export const COMBO_STAMP_BONUS = 100;
+export const CROSS_STAMP_BONUSES = [0, 50, 150, 300, 500, 750] as const;
 export const FULL_PRESS_BONUS = 500;
-export const UNUSED_SLIDE_BONUS = 40;
+export const UNUSED_SLIDE_BONUS = 100;

@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Award, BarChart3, BookOpen, Calendar, LogIn, Settings, Trophy } from "lucide-react";
-import { readLocalMeta } from "@/hooks/usePersistence";
+import type { GameVariant } from "@/engine/types";
+import { readAllModeMeta } from "@/hooks/usePersistence";
 import {
-  EMPTY_META_STATS,
+  EMPTY_PER_MODE_STATS,
   getClosestMilestone,
   getCurrentTier,
   type GolfMedal,
-  type PressMetaStats,
+  type PerModeMetaStats,
 } from "@/lib/mastery";
 
 export interface CloudLedgerRun {
@@ -49,18 +50,21 @@ export function StatsView({
   cloudRuns = [],
   dbConfigured = false,
 }: StatsViewProps) {
-  const [stats, setStats] = useState<PressMetaStats>(EMPTY_META_STATS);
+  const [allStats, setAllStats] = useState<PerModeMetaStats>(EMPTY_PER_MODE_STATS);
+  const [selectedVariant, setSelectedVariant] = useState<GameVariant>("standard");
 
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      setStats(readLocalMeta());
+      setAllStats(readAllModeMeta());
     });
     return () => {
       active = false;
     };
   }, []);
+
+  const stats = allStats[selectedVariant];
 
   const tier = getCurrentTier(stats);
   const milestone = getClosestMilestone(stats);
@@ -104,12 +108,49 @@ export function StatsView({
         </div>
       </div>
 
-      <header className="mt-4">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] text-[#9e3b24] uppercase">
-          <BarChart3 className="h-3.5 w-3.5" />
-          <span>Stats & Press Ledger</span>
+      <header className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] text-[#9e3b24] uppercase">
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>Stats & Press Ledger</span>
+          </div>
+          <h1 className="mt-0.5 font-serif text-2xl font-bold tracking-tight">Your Press Career</h1>
         </div>
-        <h1 className="mt-0.5 font-serif text-2xl font-bold tracking-tight">Your Press Career</h1>
+
+        <div
+          role="tablist"
+          aria-label="Stats game mode"
+          className="grid grid-cols-2 gap-1 rounded-xl border border-[#dfd3c2] bg-[#efe6d8] p-1 sm:w-64"
+        >
+          <button
+            type="button"
+            role="tab"
+            data-testid="stats-tab-standard"
+            aria-selected={selectedVariant === "standard"}
+            onClick={() => setSelectedVariant("standard")}
+            className={`rounded-lg py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+              selectedVariant === "standard"
+                ? "bg-[#231e1a] text-[#f4ede2] shadow-2xs"
+                : "text-[#5e5145] hover:bg-[#e5dac9]"
+            }`}
+          >
+            Standard ({allStats.standard.totalRuns})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="stats-tab-impossible"
+            aria-selected={selectedVariant === "impossible"}
+            onClick={() => setSelectedVariant("impossible")}
+            className={`rounded-lg py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+              selectedVariant === "impossible"
+                ? "bg-[#9e3b24] text-white shadow-2xs"
+                : "text-[#5e5145] hover:bg-[#e5dac9]"
+            }`}
+          >
+            Impossible ({allStats.impossible.totalRuns})
+          </button>
+        </div>
       </header>
 
       {/* Mastery Rank Card */}

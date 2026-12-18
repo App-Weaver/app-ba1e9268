@@ -24,6 +24,7 @@ interface BoardProps {
   nudgeHint: NudgeHint | null;
   replayAnimation?: ReplaySlideAnimation | null;
   isReplaying?: boolean;
+  showTrackNumerals?: boolean;
   shakeLevel: "none" | "sm" | "lg";
   bursts: readonly BurstEvent[];
   onTilePointerDown: (r: number, c: number, e: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -136,6 +137,7 @@ export function Board({
   nudgeHint,
   replayAnimation = null,
   isReplaying = false,
+  showTrackNumerals = true,
   shakeLevel,
   bursts,
   onTilePointerDown,
@@ -170,6 +172,34 @@ export function Board({
       <span aria-hidden="true" className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f] lg:top-2 lg:right-2" />
       <span aria-hidden="true" className="absolute bottom-1.5 left-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f] lg:bottom-2 lg:left-2" />
       <span aria-hidden="true" className="absolute right-1.5 bottom-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f] lg:right-2 lg:bottom-2" />
+
+      {/* Frame track numerals (Standard mode only; hidden in Impossible mode) */}
+      {showTrackNumerals && (
+        <>
+          <div
+            aria-hidden="true"
+            data-testid="frame-track-numerals-top"
+            className="pointer-events-none absolute top-[1px] right-3 left-3 grid grid-cols-5 text-center font-mono text-[8px] leading-none font-bold text-[#c7b8a1]/80 lg:top-[2px] lg:right-4 lg:left-4 lg:text-[9px]"
+          >
+            <span>1</span>
+            <span>2</span>
+            <span>3</span>
+            <span>4</span>
+            <span>5</span>
+          </div>
+          <div
+            aria-hidden="true"
+            data-testid="frame-track-numerals-left"
+            className="pointer-events-none absolute top-3 bottom-3 left-[2px] grid grid-rows-5 items-center font-mono text-[8px] leading-none font-bold text-[#c7b8a1]/80 lg:top-4 lg:bottom-4 lg:left-[3px] lg:text-[9px]"
+          >
+            <span>1</span>
+            <span>2</span>
+            <span>3</span>
+            <span>4</span>
+            <span>5</span>
+          </div>
+        </>
+      )}
 
       {/* 5x5 recessed metal frame */}
       <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-1.5 overflow-hidden rounded-xl bg-[#181411] p-1.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] [--board-gap:6px] lg:gap-2 lg:rounded-2xl lg:p-2 lg:[--board-gap:8px]">

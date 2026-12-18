@@ -1,8 +1,11 @@
+import type { GameVariant } from "@/engine/types";
+
 export type GolfMedal = "gold" | "silver" | "bronze";
 
 export interface CompletedRunSummary {
   seed: string;
   mode: "daily" | "practice";
+  variant?: GameVariant;
   status: "full_press" | "proof_sheet";
   score: number;
   slidesUsed: number;
@@ -12,6 +15,8 @@ export interface CompletedRunSummary {
   medal: GolfMedal;
   completedAt: string;
 }
+
+export type PerModeMetaStats = Record<GameVariant, PressMetaStats>;
 
 export interface PressMetaStats {
   totalRuns: number;
@@ -45,6 +50,11 @@ export const EMPTY_META_STATS: PressMetaStats = {
   totalParSlides: 0,
   dailyMedals: {},
   recentRuns: [],
+};
+
+export const EMPTY_PER_MODE_STATS: PerModeMetaStats = {
+  standard: EMPTY_META_STATS,
+  impossible: EMPTY_META_STATS,
 };
 
 export interface MasteryTier {

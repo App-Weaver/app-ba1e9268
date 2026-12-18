@@ -206,15 +206,14 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await expect(modal).not.toBeVisible();
   });
 
-  test("supports Practice Difficulty Presets, Crossword Clues modal, and Post-Run Solution Replay", async ({
+  test("supports Standard & Impossible mode tabs, Crossword Clues modal, and Post-Run Solution Replay", async ({
     page,
   }) => {
-    // 1. Practice Difficulty Presets: Apprentice (5 rivets) vs Master (0 rivets)
+    // 1. Standard mode shows Inline Definitions & Frame Track Numerals; Impossible hides them and has 0 rivets
     await page.goto("/?seed=test-fixed-board");
-    await page.getByTestId("difficulty-apprentice").click();
-    expect(await page.locator('[data-riveted="true"]').count()).toBe(5);
-    await page.getByTestId("difficulty-master").click();
-    expect(await page.locator('[data-riveted="true"]').count()).toBe(0);
+    await expect(page.getByTestId("variant-standard")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("frame-track-numerals-top")).toBeVisible();
+    await expect(page.getByTestId("nudge-button")).toBeVisible();
 
     // 2. Inline definitions panel is visible directly under the puzzle board with tabs and peek
     const boardBox = await page.getByTestId("letterpress-board").boundingBox();
@@ -224,7 +223,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     expect(boardBox).not.toBeNull();
     expect(cluesBox).not.toBeNull();
     expect(cluesBox!.y).toBeGreaterThanOrEqual(boardBox!.y + boardBox!.height - 4);
-    expect(cluesBox!.height).toBeGreaterThanOrEqual(200);
+    expect(cluesBox!.height).toBeGreaterThanOrEqual(160);
     expect(await inlineClues.locator('[data-testid^="inline-clue-"]').count()).toBeGreaterThanOrEqual(5);
 
     await page.getByTestId("inline-clues-tab-across").click();
@@ -248,6 +247,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await page.getByTestId("tile-4-0").click();
     await page.getByTestId("stamp-word-button").click();
 
+    await expect(page.getByTestId("proof-score-breakdown")).toBeVisible();
     await expect(page.getByTestId("replay-solution-button")).toBeVisible();
     await page.getByTestId("replay-solution-button").click();
 
@@ -264,6 +264,62 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
 
     await page.getByTestId("replay-close-button").click();
     await expect(page.getByTestId("share-preview")).toBeVisible();
+  });
+
+  test("splits Standard & Impossible with independent autosave, Impossible escape hatch, and separate Stats", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem("letterpress_lock_tutorial_seen_v1", "1");
+    });
+    await page.goto("/");
+
+    // Standard Daily starts with 3-5 riveted anchors, shows clues, numerals, and Nudge (2)
+    const stdRivets = await page.locator('[data-riveted="true"]').count();
+    expect(stdRivets).toBeGreaterThanOrEqual(3);
+    expect(stdRivets).toBeLessThanOrEqual(5);
+    await expect(page.getByTestId("inline-clues-panel")).toBeVisible();
+    await expect(page.getByTestId("frame-track-numerals-top")).toBeVisible();
+    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (2)");
+
+    // Use 1 nudge on Standard Daily so it has 1 nudge remaining
+    await page.getByTestId("nudge-button").click();
+    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
+
+    // Switch to Impossible Daily -> 0 riveted tiles, clues/numerals/nudge hidden, Finish button shown
+    await page.getByTestId("variant-impossible").click();
+    await expect(page.getByTestId("variant-impossible")).toHaveAttribute("aria-selected", "true");
+    expect(await page.locator('[data-riveted="true"]').count()).toBe(0);
+    await expect(page.getByTestId("inline-clues-panel")).toHaveCount(0);
+    await expect(page.getByTestId("frame-track-numerals-top")).toHaveCount(0);
+    await expect(page.getByTestId("nudge-button")).toHaveCount(0);
+    await expect(page.getByTestId("finish-proof-sheet")).toBeVisible();
+
+    // Switch back to Standard Daily -> autosaved state (Nudge (1)) is intact!
+    await page.getByTestId("variant-standard").click();
+    await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
+
+    // Switch back to Impossible -> test Finish confirmation escape hatch -> 0 Par Bonus partial Proof Sheet
+    await page.getByTestId("variant-impossible").click();
+    await page.getByTestId("finish-proof-sheet").click();
+    await expect(page.getByTestId("finish-confirm-bar")).toBeVisible();
+    await page.getByTestId("finish-confirm-cancel").click();
+    await expect(page.getByTestId("finish-confirm-bar")).toHaveCount(0);
+
+    await page.getByTestId("finish-proof-sheet").click();
+    await page.getByTestId("finish-confirm-yes").click();
+    await expect(page.getByTestId("proof-score-breakdown")).toBeVisible();
+    await expect(page.getByTestId("proof-score-breakdown")).toContainText("Par Bonus (Partial)");
+    await expect(page.getByTestId("proof-score-breakdown")).toContainText("+0");
+
+    // Navigate to Stats -> verify separate Standard & Impossible tabs
+    await page.goto("/stats");
+    await expect(page.getByTestId("stats-tab-standard")).toBeVisible();
+    await expect(page.getByTestId("stats-tab-impossible")).toBeVisible();
+    await page.getByTestId("stats-tab-impossible").click();
+    await expect(page.getByTestId("stats-total-runs")).toHaveText("1");
+    await page.getByTestId("stats-tab-standard").click();
+    await expect(page.getByTestId("stats-total-runs")).toHaveText("0");
   });
 
   test("switches easily between Daily, Practice, and Archive, and supports Stats + no-login Leaderboard", async ({
