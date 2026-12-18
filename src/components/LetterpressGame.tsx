@@ -28,7 +28,7 @@ import { useBoardGesture } from "@/hooks/useBoardGesture";
 import { getRunKey, loadSavedGame, saveGameProgress, usePersistence } from "@/hooks/usePersistence";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { getCurrentTier } from "@/lib/mastery";
-import { Board } from "./Board";
+import { Board, type ReplaySlideAnimation } from "./Board";
 import { DailyArchiveModal } from "./DailyArchiveModal";
 import { Header } from "./Header";
 import { InlineCluesPanel } from "./InlineCluesPanel";
@@ -88,6 +88,9 @@ export function LetterpressGame({
   const [replayActive, setReplayActive] = useState(false);
   const [replayStep, setReplayStep] = useState(0);
   const [replayPlaying, setReplayPlaying] = useState(false);
+  const [replayAnimation, setReplayAnimation] = useState<
+    (ReplaySlideAnimation & { targetStep: number }) | null
+  >(null);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
   const [nudgeHint, setNudgeHint] = useState<NudgeHint | null>(null);
   const [aiTip, setAiTip] = useState<string | null>(null);
@@ -99,6 +102,7 @@ export function LetterpressGame({
   const burstIdRef = useRef(0);
   const practiceCounterRef = useRef(1);
   const feedbackTimerRef = useRef<number | null>(null);
+  const replayCommitTimerRef = useRef<number | null>(null);
   const hasHydratedRef = useRef(false);
 
   const audio = useAudioHaptics();
@@ -422,6 +426,11 @@ export function LetterpressGame({
       setAiTip(null);
       setFeedbackText(null);
       setShowProofSheet(false);
+      if (replayCommitTimerRef.current !== null) {
+        window.clearTimeout(replayCommitTimerRef.current);
+        replayCommitTimerRef.current = null;
+      }
+      setReplayAnimation(null);
       setReplayActive(false);
       setReplayPlaying(false);
       setReplayStep(0);
@@ -430,40 +439,102 @@ export function LetterpressGame({
     [practiceDifficulty],
   );
 
+  const REPLAY_PRE_SLIDE_MS = 750;
+  const REPLAY_SLIDE_DURATION_MS = 600;
+
+  const clearReplayAnimation = useCallback(() => {
+    if (replayCommitTimerRef.current !== null) {
+      window.clearTimeout(replayCommitTimerRef.current);
+      replayCommitTimerRef.current = null;
+    }
+    setReplayAnimation(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (replayCommitTimerRef.current !== null) {
+        window.clearTimeout(replayCommitTimerRef.current);
+      }
+    };
+  }, []);
+
+  const animateReplayStep = useCallback(
+    (targetStep: number, move: { axis: Axis; index: number; delta: number }) => {
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (replayCommitTimerRef.current !== null) {
+        window.clearTimeout(replayCommitTimerRef.current);
+        replayCommitTimerRef.current = null;
+      }
+
+      if (prefersReducedMotion) {
+        setReplayAnimation(null);
+        setReplayStep(targetStep);
+        audio.playDetentTick();
+        return;
+      }
+
+      setReplayAnimation({
+        axis: move.axis,
+        index: move.index,
+        delta: move.delta,
+        durationMs: REPLAY_SLIDE_DURATION_MS,
+        targetStep,
+      });
+
+      replayCommitTimerRef.current = window.setTimeout(() => {
+        replayCommitTimerRef.current = null;
+        setReplayStep(targetStep);
+        setReplayAnimation(null);
+        audio.playDetentTick();
+      }, REPLAY_SLIDE_DURATION_MS);
+    },
+    [audio],
+  );
+
   const handleStartReplay = useCallback(() => {
     if (state.inverseMoves.length === 0) return;
     const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    clearReplayAnimation();
     setShowProofSheet(false);
     setSelectedCoords([]);
     setNudgeHint(null);
     setReplayStep(0);
     setReplayActive(true);
     setReplayPlaying(!prefersReducedMotion);
-  }, [state.inverseMoves.length]);
+  }, [state.inverseMoves.length, clearReplayAnimation]);
 
   const handleCloseReplay = useCallback(() => {
+    clearReplayAnimation();
     setReplayActive(false);
     setReplayPlaying(false);
     setShowProofSheet(true);
-  }, []);
+  }, [clearReplayAnimation]);
 
   useEffect(() => {
-    if (!replayActive || !replayPlaying) return;
+    if (!replayActive || !replayPlaying || replayAnimation !== null) return;
     if (replayStep >= state.inverseMoves.length) {
       queueMicrotask(() => setReplayPlaying(false));
       return;
     }
+    const nextMove = state.inverseMoves[replayStep];
+    const targetStep = Math.min(state.inverseMoves.length, replayStep + 1);
     const timer = window.setTimeout(() => {
-      setReplayStep((prev) => {
-        const next = Math.min(state.inverseMoves.length, prev + 1);
-        return next;
-      });
-      audio.playDetentTick();
-    }, 700);
+      animateReplayStep(targetStep, nextMove);
+    }, REPLAY_PRE_SLIDE_MS);
     return () => window.clearTimeout(timer);
-  }, [replayActive, replayPlaying, replayStep, state.inverseMoves.length, audio]);
+  }, [
+    replayActive,
+    replayPlaying,
+    replayAnimation,
+    replayStep,
+    state.inverseMoves,
+    animateReplayStep,
+  ]);
 
   const replayGrid = useMemo(() => {
     if (!replayActive) return state.grid;
@@ -477,7 +548,16 @@ export function LetterpressGame({
   }, [replayActive, replayStep, state.grid, state.initialGrid, state.inverseMoves]);
 
   const replayHighlight: NudgeHint | null = useMemo(() => {
-    if (!replayActive || replayStep >= state.inverseMoves.length) return null;
+    if (!replayActive) return null;
+    if (replayAnimation) {
+      return {
+        axis: replayAnimation.axis,
+        index: replayAnimation.index,
+        delta: replayAnimation.delta,
+        word: "",
+      };
+    }
+    if (replayStep >= state.inverseMoves.length) return null;
     const nextMove = state.inverseMoves[replayStep];
     return {
       axis: nextMove.axis,
@@ -485,21 +565,25 @@ export function LetterpressGame({
       delta: nextMove.delta,
       word: "",
     };
-  }, [replayActive, replayStep, state.inverseMoves]);
+  }, [replayActive, replayAnimation, replayStep, state.inverseMoves]);
 
-  const loadDailyByDate = useCallback((dateSeed: string) => {
-    setSelectedCoords([]);
-    setNudgeHint(null);
-    setAiTip(null);
-    setFeedbackText(null);
-    setShowProofSheet(false);
-    setShowArchive(false);
-    setReplayActive(false);
-    setReplayPlaying(false);
-    setReplayStep(0);
-    const saved = loadSavedGame(dateSeed, "daily");
-    setState(saved ?? buildInitialGame(dateSeed, "daily", "journeyman"));
-  }, []);
+  const loadDailyByDate = useCallback(
+    (dateSeed: string) => {
+      setSelectedCoords([]);
+      setNudgeHint(null);
+      setAiTip(null);
+      setFeedbackText(null);
+      setShowProofSheet(false);
+      setShowArchive(false);
+      clearReplayAnimation();
+      setReplayActive(false);
+      setReplayPlaying(false);
+      setReplayStep(0);
+      const saved = loadSavedGame(dateSeed, "daily");
+      setState(saved ?? buildInitialGame(dateSeed, "daily", "journeyman"));
+    },
+    [clearReplayAnimation],
+  );
 
   const handleSwitchMode = useCallback(
     (targetMode: "daily" | "practice" | "archive") => {
@@ -770,6 +854,8 @@ export function LetterpressGame({
               recentlyStampedKeys={replayActive ? new Set() : recentlyStampedKeys}
               dragState={dragState}
               nudgeHint={replayActive ? replayHighlight : nudgeHint}
+              replayAnimation={replayActive ? replayAnimation : null}
+              isReplaying={replayActive}
               shakeLevel={shakeLevel}
               bursts={bursts}
               onTilePointerDown={handleTilePointerDown}
@@ -791,15 +877,31 @@ export function LetterpressGame({
                   Solution Replay ({replayStep}/{state.inverseMoves.length})
                 </span>
                 <span className="font-mono text-[11px] text-[#5e5145]">
-                  {replayStep >= state.inverseMoves.length
-                    ? `Aligned in ${state.inverseMoves.length} slides!`
-                    : (() => {
-                        const m = state.inverseMoves[replayStep];
-                        const lane = m.axis === "row" ? `Row ${m.index + 1}` : `Col ${m.index + 1}`;
+                  {replayAnimation
+                    ? (() => {
+                        const lane =
+                          replayAnimation.axis === "row"
+                            ? `Row ${replayAnimation.index + 1}`
+                            : `Col ${replayAnimation.index + 1}`;
                         const arrow =
-                          m.axis === "row" ? (m.delta > 0 ? "→" : "←") : m.delta > 0 ? "↓" : "↑";
-                        return `Next: ${lane} ${arrow} ${Math.abs(m.delta)}`;
-                      })()}
+                          replayAnimation.axis === "row"
+                            ? replayAnimation.delta > 0
+                              ? "→"
+                              : "←"
+                            : replayAnimation.delta > 0
+                              ? "↓"
+                              : "↑";
+                        return `Sliding ${lane} ${arrow} ${Math.abs(replayAnimation.delta)}…`;
+                      })()
+                    : replayStep >= state.inverseMoves.length
+                      ? `Aligned in ${state.inverseMoves.length} slides!`
+                      : (() => {
+                          const m = state.inverseMoves[replayStep];
+                          const lane = m.axis === "row" ? `Row ${m.index + 1}` : `Col ${m.index + 1}`;
+                          const arrow =
+                            m.axis === "row" ? (m.delta > 0 ? "→" : "←") : m.delta > 0 ? "↓" : "↑";
+                          return `Next: ${lane} ${arrow} ${Math.abs(m.delta)}`;
+                        })()}
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -808,9 +910,21 @@ export function LetterpressGame({
                   data-testid="replay-prev-button"
                   onClick={() => {
                     setReplayPlaying(false);
-                    setReplayStep((s) => Math.max(0, s - 1));
+                    if (replayAnimation) {
+                      const settledStep = replayAnimation.targetStep;
+                      clearReplayAnimation();
+                      setReplayStep(settledStep);
+                      return;
+                    }
+                    if (replayStep <= 0) return;
+                    const prevMove = state.inverseMoves[replayStep - 1];
+                    animateReplayStep(replayStep - 1, {
+                      axis: prevMove.axis,
+                      index: prevMove.index,
+                      delta: -prevMove.delta,
+                    });
                   }}
-                  disabled={replayStep === 0}
+                  disabled={replayStep === 0 && !replayAnimation}
                   className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-white px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -822,6 +936,7 @@ export function LetterpressGame({
                   data-testid="replay-play-toggle"
                   onClick={() => {
                     if (replayStep >= state.inverseMoves.length) {
+                      clearReplayAnimation();
                       setReplayStep(0);
                       setReplayPlaying(true);
                     } else {
@@ -839,10 +954,17 @@ export function LetterpressGame({
                   data-testid="replay-next-button"
                   onClick={() => {
                     setReplayPlaying(false);
-                    setReplayStep((s) => Math.min(state.inverseMoves.length, s + 1));
-                    audio.playDetentTick();
+                    if (replayAnimation) {
+                      const settledStep = replayAnimation.targetStep;
+                      clearReplayAnimation();
+                      setReplayStep(settledStep);
+                      return;
+                    }
+                    if (replayStep >= state.inverseMoves.length) return;
+                    const nextMove = state.inverseMoves[replayStep];
+                    animateReplayStep(replayStep + 1, nextMove);
                   }}
-                  disabled={replayStep >= state.inverseMoves.length}
+                  disabled={replayStep >= state.inverseMoves.length && !replayAnimation}
                   className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-white px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
                 >
                   <span>Next</span>

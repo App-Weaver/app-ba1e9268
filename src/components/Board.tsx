@@ -5,7 +5,14 @@ import { positiveMod } from "@/engine/skipWrap";
 import { BOARD_SIZE, type Coord, type Grid, type NudgeHint, type ValidWord } from "@/engine/types";
 import type { ActiveDragState } from "@/hooks/useBoardGesture";
 import { ParticleBurst, type BurstEvent } from "./ParticleBurst";
-import { Tile } from "./Tile";
+import { Tile, type TileReplaySlide } from "./Tile";
+
+export interface ReplaySlideAnimation {
+  axis: "row" | "col";
+  index: number;
+  delta: number;
+  durationMs: number;
+}
 
 interface BoardProps {
   boardRef: RefObject<HTMLDivElement | null>;
@@ -15,6 +22,8 @@ interface BoardProps {
   recentlyStampedKeys: ReadonlySet<string>;
   dragState: ActiveDragState | null;
   nudgeHint: NudgeHint | null;
+  replayAnimation?: ReplaySlideAnimation | null;
+  isReplaying?: boolean;
   shakeLevel: "none" | "sm" | "lg";
   bursts: readonly BurstEvent[];
   onTilePointerDown: (r: number, c: number, e: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -77,6 +86,46 @@ function computeWrapOffset(
     : { tx: 0, ty: deltaPx, inLane: true };
 }
 
+/**
+ * Computes per-tile Skip-Wrap cell displacement for an animated replay slide.
+ */
+function computeReplayTileAnimation(
+  grid: Grid,
+  anim: ReplaySlideAnimation | null | undefined,
+  r: number,
+  c: number,
+): TileReplaySlide | null {
+  if (!anim) return null;
+  const inLane =
+    (anim.axis === "row" && r === anim.index) ||
+    (anim.axis === "col" && c === anim.index);
+  if (!inLane) return null;
+
+  const tile = grid[r][c];
+  if (tile.locked) return null;
+
+  const unlockedSlots: number[] = [];
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    const t = anim.axis === "row" ? grid[anim.index][i] : grid[i][anim.index];
+    if (!t.locked) unlockedSlots.push(i);
+  }
+  const len = unlockedSlots.length;
+  if (len < 2) return null;
+
+  const currentSlot = anim.axis === "row" ? c : r;
+  const unlockedIdx = unlockedSlots.indexOf(currentSlot);
+  if (unlockedIdx === -1) return null;
+
+  const destSlot = unlockedSlots[positiveMod(unlockedIdx + anim.delta, len)];
+  const slotDelta = destSlot - currentSlot;
+  if (slotDelta === 0) return null;
+
+  const isWrapping = Math.sign(slotDelta) !== Math.sign(anim.delta);
+  return anim.axis === "row"
+    ? { dxCells: slotDelta, dyCells: 0, durationMs: anim.durationMs, isWrapping }
+    : { dxCells: 0, dyCells: slotDelta, durationMs: anim.durationMs, isWrapping };
+}
+
 export function Board({
   boardRef,
   grid,
@@ -85,6 +134,8 @@ export function Board({
   recentlyStampedKeys,
   dragState,
   nudgeHint,
+  replayAnimation = null,
+  isReplaying = false,
   shakeLevel,
   bursts,
   onTilePointerDown,
@@ -121,7 +172,7 @@ export function Board({
       <span aria-hidden="true" className="absolute right-1.5 bottom-1.5 h-1.5 w-1.5 rounded-full bg-[#52483f] lg:right-2 lg:bottom-2" />
 
       {/* 5x5 recessed metal frame */}
-      <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-1.5 overflow-hidden rounded-xl bg-[#181411] p-1.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] lg:gap-2 lg:rounded-2xl lg:p-2">
+      <div className="relative grid h-full w-full grid-cols-5 grid-rows-5 gap-1.5 overflow-hidden rounded-xl bg-[#181411] p-1.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] [--board-gap:6px] lg:gap-2 lg:rounded-2xl lg:p-2 lg:[--board-gap:8px]">
         {/* Diegetic brass lane highlight when Nudge is active */}
         {nudgeHint && (
           <div
@@ -149,6 +200,7 @@ export function Board({
           row.map((tile, c) => {
             const key = `${r},${c}`;
             const { tx, ty, inLane } = computeWrapOffset(grid, dragState, r, c);
+            const replaySlide = computeReplayTileAnimation(grid, replayAnimation, r, c);
             return (
               <Tile
                 key={tile.id}
@@ -161,6 +213,8 @@ export function Board({
                 dragTranslateX={tx}
                 dragTranslateY={ty}
                 isDraggingLane={inLane}
+                replaySlide={replaySlide}
+                disableRestTransition={isReplaying}
                 onPointerDown={onTilePointerDown}
                 onPointerMove={onTilePointerMove}
                 onPointerUp={onTilePointerUp}

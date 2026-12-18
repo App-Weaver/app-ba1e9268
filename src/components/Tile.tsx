@@ -3,6 +3,13 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Tile as TileModel } from "@/engine/types";
 
+export interface TileReplaySlide {
+  dxCells: number;
+  dyCells: number;
+  durationMs: number;
+  isWrapping: boolean;
+}
+
 interface TileProps {
   tile: TileModel;
   r: number;
@@ -13,6 +20,8 @@ interface TileProps {
   dragTranslateX: number;
   dragTranslateY: number;
   isDraggingLane: boolean;
+  replaySlide?: TileReplaySlide | null;
+  disableRestTransition?: boolean;
   onPointerDown: (r: number, c: number, e: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerUp: (e: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -29,6 +38,8 @@ export function Tile({
   dragTranslateX,
   dragTranslateY,
   isDraggingLane,
+  replaySlide = null,
+  disableRestTransition = false,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -37,25 +48,36 @@ export function Tile({
   const isBrass = tile.locked && tile.intersections > 0;
   const isRiveted = Boolean(tile.riveted);
   const isSlidingTile = isDraggingLane && !tile.locked;
+  const isReplaySliding = Boolean(replaySlide) && !tile.locked;
 
-  // Unlocked tiles glide UNDERNEATH pinned locked tiles during Skip-Wrap drag
+  // Unlocked tiles glide UNDERNEATH pinned locked tiles during Skip-Wrap drag or replay
   const zIndexClass = tile.locked
     ? "z-20"
-    : isSlidingTile
-      ? "z-10"
-      : isSelected
-        ? "z-15"
-        : "z-10";
+    : isReplaySliding && replaySlide?.isWrapping
+      ? "z-[5]"
+      : isSlidingTile || isReplaySliding
+        ? "z-10"
+        : isSelected
+          ? "z-15"
+          : "z-10";
 
   const transformStyle = isSlidingTile
     ? {
         transform: `translate3d(${dragTranslateX}px, ${dragTranslateY}px, 0)`,
         transition: "none",
       }
-    : {
-        transform: isSelected && !tile.locked ? "translate3d(0, -2px, 0) scale(1.03)" : "translate3d(0, 0, 0)",
-        transition: "transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
-      };
+    : isReplaySliding && replaySlide
+      ? {
+          transform: `translate3d(calc(${replaySlide.dxCells} * (100% + var(--board-gap, 6px))), calc(${replaySlide.dyCells} * (100% + var(--board-gap, 6px))), 0)`,
+          transition: `transform ${replaySlide.durationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${replaySlide.durationMs}ms ease`,
+          opacity: replaySlide.isWrapping ? 0.8 : 1,
+        }
+      : {
+          transform: isSelected && !tile.locked ? "translate3d(0, -2px, 0) scale(1.03)" : "translate3d(0, 0, 0)",
+          transition: disableRestTransition
+            ? "none"
+            : "transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+        };
 
   const surfaceClass = tile.locked
     ? isBrass
@@ -75,6 +97,7 @@ export function Tile({
       data-riveted={isRiveted ? "true" : "false"}
       data-valid-word-hint={isValidHint ? "true" : "false"}
       data-selected={isSelected ? "true" : "false"}
+      data-replay-sliding={isReplaySliding ? "true" : "false"}
       aria-label={`Row ${r + 1} column ${c + 1}, letter ${tile.letter}${isRiveted ? ", riveted anchor" : tile.locked ? ", locked" : ""}${isValidHint ? ", part of valid word" : ""}`}
       onPointerDown={(e) => onPointerDown(r, c, e)}
       onPointerMove={onPointerMove}

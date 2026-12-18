@@ -253,10 +253,11 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
 
     const replayControls = page.getByTestId("replay-controls");
     await expect(replayControls).toBeVisible();
-    // Step to final solution alignment if not already auto-stepped
+    // Step to final solution alignment and verify the slide animates before committing
     const nextBtn = page.getByTestId("replay-next-button");
     if (await nextBtn.isEnabled()) {
       await nextBtn.click();
+      await expect(page.locator('[data-replay-sliding="true"]').first()).toBeVisible();
     }
     await expect(replayControls).toContainText("Aligned in 1 slides!");
     expect(await getRowLetters(page, 4)).toBe("CRANE");
