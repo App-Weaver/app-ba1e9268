@@ -112,6 +112,7 @@ export function LetterpressGame({
   >(null);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
   const [nudgeHint, setNudgeHint] = useState<NudgeHint | null>(null);
+  const [nudgeMessage, setNudgeMessage] = useState<string | null>(null);
   const [aiTip, setAiTip] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [shakeLevel, setShakeLevel] = useState<"none" | "sm" | "lg">("none");
@@ -511,6 +512,11 @@ export function LetterpressGame({
     setShowNudgeConfirm(true);
   }, [state.variant, state.status]);
 
+  const handleDismissNudge = useCallback(() => {
+    setNudgeMessage(null);
+    setNudgeHint(null);
+  }, []);
+
   const handleConfirmNudge = useCallback(() => {
     setShowNudgeConfirm(false);
     if (state.variant !== "standard") return;
@@ -540,7 +546,7 @@ export function LetterpressGame({
       setSelectedCoords([...alignedSolution.word.coords]);
       setState((prev) => recordNudgeUsed(prev));
       applyNudgePenaltyAnimation();
-      showTempFeedback(
+      setNudgeMessage(
         `Ready to stamp ${alignedSolution.clueLabel}: ${alignedSolution.word.word} (-${NUDGE_SCORE_PENALTY} pts nudge)`,
       );
       audio.playDetentTick();
@@ -550,7 +556,7 @@ export function LetterpressGame({
     // 2. Otherwise find the best slide toward the defined solution words
     const best = findBestNudge(state.grid, state.solutionGrid);
     if (!best) {
-      showTempFeedback("Try sliding an open row or column to align a clue word.");
+      setNudgeMessage("Try sliding an open row or column to align a clue word.");
       return;
     }
 
@@ -571,18 +577,18 @@ export function LetterpressGame({
     const stepText = steps === 1 ? "1 tile" : `${steps} tiles`;
 
     if (best.clueLabel && best.completesClue) {
-      showTempFeedback(
+      setNudgeMessage(
         `Nudge (${best.clueLabel}): Slide ${laneName} ${dir} ${stepText} to form ${best.word}`,
       );
     } else if (best.clueLabel) {
-      showTempFeedback(
+      setNudgeMessage(
         `Nudge (${best.clueLabel}): Slide ${laneName} ${dir} ${stepText} closer to clue ${best.clueLabel}`,
       );
     } else {
-      showTempFeedback(`Nudge: Slide ${laneName} ${dir} ${stepText} for ${best.word}`);
+      setNudgeMessage(`Nudge: Slide ${laneName} ${dir} ${stepText} for ${best.word}`);
     }
     audio.playDetentTick();
-  }, [state, selectedCoords.length, audio, showTempFeedback]);
+  }, [state, selectedCoords.length, audio]);
 
   const startPracticeBoard = useCallback(
     (targetVariant?: GameVariant, forceNew = false) => {
@@ -590,6 +596,7 @@ export function LetterpressGame({
       saveGameProgress(state);
       setSelectedCoords([]);
       setNudgeHint(null);
+      setNudgeMessage(null);
       setAiTip(null);
       setFeedbackText(null);
       setShowProofSheet(false);
@@ -683,6 +690,7 @@ export function LetterpressGame({
     setShowProofSheet(false);
     setSelectedCoords([]);
     setNudgeHint(null);
+    setNudgeMessage(null);
     setReplayStep(0);
     setReplayActive(true);
     setReplayPlaying(!prefersReducedMotion);
@@ -753,6 +761,7 @@ export function LetterpressGame({
       saveGameProgress(state);
       setSelectedCoords([]);
       setNudgeHint(null);
+      setNudgeMessage(null);
       setAiTip(null);
       setFeedbackText(null);
       setShowProofSheet(false);
@@ -773,6 +782,7 @@ export function LetterpressGame({
       saveGameProgress(state);
       setSelectedCoords([]);
       setNudgeHint(null);
+      setNudgeMessage(null);
       setAiTip(null);
       setFeedbackText(null);
       setShowProofSheet(false);
@@ -1291,6 +1301,7 @@ export function LetterpressGame({
               selectedLetters={selectedLetters}
               validWordsCount={state.validWords.length}
               canUndo={state.history.length > 0}
+              nudgeMessage={nudgeMessage}
               feedbackText={feedbackText}
               aiTip={aiTip}
               aiLoading={aiLoading}
@@ -1300,6 +1311,7 @@ export function LetterpressGame({
               onOpenScoring={() => setShowScoring(true)}
               onFinishProofSheet={handleFinishProofSheet}
               onNudge={handleNudge}
+              onDismissNudge={handleDismissNudge}
               onRequestAiTip={() => void handleRequestAiTip()}
               onNewPractice={() => startPracticeBoard(state.variant, true)}
               onOpenProofSheet={() => setShowProofSheet(true)}

@@ -184,17 +184,25 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await expect(page.getByTestId("nudge-confirm-modal")).not.toBeVisible();
     await expect(page.getByTestId("score-total")).toContainText("0");
 
-    // Agreeing subtracts 50 pts with a -50 animation and performs the nudge
+    // Agreeing subtracts 50 pts with a -50 animation and shows persistent nudge output
     await page.getByTestId("nudge-button").click();
     await page.getByTestId("nudge-confirm-agree").click();
     await expect(page.getByTestId("score-total").getByTestId("stamp-score-floater")).toContainText("-50");
     await expect(page.getByTestId("score-total")).toContainText("-50");
+    await expect(page.getByTestId("nudge-output-banner")).toBeVisible();
 
-    // Second nudge is also allowed (unlimited nudges) and highlights the best slide lane
+    // Second nudge is also allowed (unlimited nudges), highlights the best slide lane,
+    // and keeps the nudge output visible past 2.6s until explicitly dismissed
     await page.getByTestId("nudge-button").click();
     await page.getByTestId("nudge-confirm-agree").click();
     await expect(page.getByTestId("nudge-lane-highlight")).toBeVisible();
     await expect(page.getByTestId("score-total")).toContainText("-100");
+    await expect(page.getByTestId("nudge-output-banner")).toContainText("Nudge");
+    await page.waitForTimeout(3000);
+    await expect(page.getByTestId("nudge-output-banner")).toBeVisible();
+    await page.getByTestId("nudge-output-dismiss").click();
+    await expect(page.getByTestId("nudge-output-banner")).not.toBeVisible();
+    await expect(page.getByTestId("nudge-lane-highlight")).toHaveCount(0);
   });
 
   test("visual tutorial opens, runs interactive demos, and closes cleanly", async ({ page }) => {

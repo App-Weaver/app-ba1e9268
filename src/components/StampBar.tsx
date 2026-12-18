@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, Flag, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
+import { Calculator, Flag, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2, X } from "lucide-react";
 import type { GameStatus, GameVariant, ValidWord } from "@/engine/types";
 
 interface StampBarProps {
@@ -15,6 +15,7 @@ interface StampBarProps {
   selectedLetters: string;
   validWordsCount: number;
   canUndo: boolean;
+  nudgeMessage: string | null;
   feedbackText: string | null;
   aiTip: string | null;
   aiLoading: boolean;
@@ -24,6 +25,7 @@ interface StampBarProps {
   onOpenScoring: () => void;
   onFinishProofSheet: () => void;
   onNudge: () => void;
+  onDismissNudge: () => void;
   onRequestAiTip: () => void;
   onNewPractice: () => void;
   onOpenProofSheet: () => void;
@@ -40,6 +42,7 @@ export function StampBar({
   selectedLetters,
   validWordsCount,
   canUndo,
+  nudgeMessage,
   feedbackText,
   aiTip,
   aiLoading,
@@ -49,6 +52,7 @@ export function StampBar({
   onOpenScoring,
   onFinishProofSheet,
   onNudge,
+  onDismissNudge,
   onRequestAiTip,
   onNewPractice,
   onOpenProofSheet,
@@ -95,8 +99,31 @@ export function StampBar({
         </div>
       )}
 
+      {/* Persistent nudge output banner — stays visible until the user dismisses it */}
+      {!confirmingFinish && nudgeMessage && (
+        <div
+          role="status"
+          data-testid="nudge-output-banner"
+          className="animate-notice-in flex items-center justify-between gap-2 rounded-xl border border-[#d49a3a]/60 bg-[#fdf6e7] px-3 py-1.5 text-xs font-medium text-[#3a2c1c] shadow-xs"
+        >
+          <span className="flex min-w-0 items-center gap-1.5 leading-snug">
+            <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#b4761c]" />
+            <span>{nudgeMessage}</span>
+          </span>
+          <button
+            type="button"
+            data-testid="nudge-output-dismiss"
+            onClick={onDismissNudge}
+            aria-label="Dismiss nudge"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#6b563c] transition hover:bg-[#efe1c2] hover:text-[#231e1a] active:scale-95"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Compact inline feedback or AI tip banner */}
-      {!confirmingFinish && !selectedWord && (feedbackText || aiTip) && (
+      {!confirmingFinish && !nudgeMessage && !selectedWord && (feedbackText || aiTip) && (
         <div
           role="status"
           className="animate-notice-in flex items-center justify-between gap-2 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 py-1 text-xs text-[#4a3e33]"
