@@ -275,7 +275,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
       };
     });
     expect(floaterStyles.hasPillClass).toBe(false);
-    expect(floaterStyles.textShadow).not.toBe("none");
+    expect(floaterStyles.textShadow).toBe("none");
 
     await expect(page.getByTestId("proof-score-breakdown")).toBeVisible();
     await expect(page.getByTestId("replay-solution-button")).toBeVisible();
@@ -316,7 +316,11 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await page.getByTestId("nudge-button").click();
     await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
 
-    // Switch to Impossible Daily -> 0 riveted tiles, clues/scoring-card/nudge hidden, Scoring & Finish shown
+    // Verify mode tabs say "Standard" and "Impossible"
+    await expect(page.getByTestId("variant-standard")).toHaveText("Standard");
+    await expect(page.getByTestId("variant-impossible")).toHaveText("Impossible");
+
+    // Switch to Impossible Daily -> 0 riveted tiles, clues/scoring-card/nudge hidden, Scoring & Finish pinned at bottom
     await page.getByTestId("variant-impossible").click();
     await expect(page.getByTestId("variant-impossible")).toHaveAttribute("aria-selected", "true");
     expect(await page.locator('[data-riveted="true"]').count()).toBe(0);
@@ -326,6 +330,9 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await expect(page.getByTestId("nudge-button")).toHaveCount(0);
     await expect(page.getByTestId("scoring-button")).toBeVisible();
     await expect(page.getByTestId("finish-proof-sheet")).toBeVisible();
+    const scoringBox = await page.getByTestId("scoring-button").boundingBox();
+    expect(scoringBox).not.toBeNull();
+    expect(844 - ((scoringBox?.y ?? 0) + (scoringBox?.height ?? 0))).toBeLessThanOrEqual(24);
 
     // Switch back to Standard Daily -> autosaved state (Nudge (1)) is intact!
     await page.getByTestId("variant-standard").click();

@@ -70,7 +70,7 @@ export function StampBar({
   const showStandardEarlyPrint = !isImpossible && (status === "final_stamp" || slidesUsed >= parSlides);
 
   return (
-    <section className="order-5 flex w-full shrink-0 flex-col gap-1.5 lg:order-none lg:gap-2">
+    <section className="order-5 mt-auto flex w-full shrink-0 flex-col gap-1.5 lg:order-none lg:mt-0 lg:gap-2">
       {/* Confirmation bar for early Finish Proof Sheet in Impossible mode */}
       {confirmingFinish && !isComplete && (
         <div

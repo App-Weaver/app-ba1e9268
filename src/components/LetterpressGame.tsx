@@ -123,12 +123,12 @@ export function LetterpressGame({
   );
   const activeMetaStats = modeStats[state.variant];
 
-  // Advance floating +x score text one item at a time in sync with the 820ms fluid animation
+  // Advance floating +x score text one item at a time in sync with the 540ms fluid animation
   useEffect(() => {
     if (!activeScoreFloater) return;
     const timer = window.setTimeout(() => {
       setScoreFloaterQueue((prev) => prev.slice(1));
-    }, 820);
+    }, 520);
     return () => window.clearTimeout(timer);
   }, [activeScoreFloater]);
 
@@ -906,7 +906,7 @@ export function LetterpressGame({
                       : "text-[#5e5145] hover:bg-[#efe6d8]"
                   }`}
                 >
-                  Standard · Clues
+                  Standard
                 </button>
                 <button
                   type="button"
@@ -920,7 +920,7 @@ export function LetterpressGame({
                       : "text-[#5e5145] hover:bg-[#efe6d8]"
                   }`}
                 >
-                  Impossible · Open
+                  Impossible
                 </button>
               </div>
             </div>
@@ -986,7 +986,7 @@ export function LetterpressGame({
             <section
               data-testid="replay-controls"
               aria-label="Solution replay controls"
-              className="animate-notice-in order-5 flex w-full flex-col gap-2 rounded-2xl border border-[#d6c9b8] bg-[#faf5ec] p-3 shadow-xs lg:order-none"
+              className="animate-notice-in order-5 mt-auto flex w-full flex-col gap-2 rounded-2xl border border-[#d6c9b8] bg-[#faf5ec] p-3 shadow-xs lg:order-none lg:mt-0"
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-[#9e3b24]">
