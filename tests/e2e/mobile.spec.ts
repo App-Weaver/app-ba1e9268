@@ -143,6 +143,13 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
         medalBox.y + medalBox.height > closeBox.y;
       expect(overlaps).toBe(false);
     }
+    await expect(page).toHaveTitle("Letterpress");
+    await expect(page.locator("header h1")).toHaveText("Letterpress");
+    await expect(page.getByRole("dialog", { name: "Proof Sheet" })).not.toContainText(
+      "Full Press Edition",
+    );
+    await expect(page.getByTestId("play-again-button")).toContainText("New Puzzle");
+
     const preview = page.getByTestId("share-preview");
     await expect(preview).toBeVisible();
 
@@ -157,9 +164,13 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
       }
     }
 
-    // 1-tap Play Again resets immediately into active gameplay
-    await page.getByTestId("play-again-button").click();
-    await expect(preview).not.toBeVisible();
+    // Close Proof Sheet and verify Undo is disabled once puzzle is finished
+    await page.getByRole("button", { name: "Close Proof Sheet" }).click();
+    await expect(page.getByTestId("undo-button")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "New Puzzle" })).toBeVisible();
+
+    // 1-tap New Puzzle resets immediately into active gameplay
+    await page.getByRole("button", { name: "New Puzzle" }).click();
     await expect(page.getByTestId("slides-used")).toHaveText("0");
   });
 

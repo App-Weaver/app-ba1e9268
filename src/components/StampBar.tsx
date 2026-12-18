@@ -144,7 +144,7 @@ export function StampBar({
               className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
             >
               <RefreshCw className="h-4 w-4" />
-              Play Again
+              New Puzzle
             </button>
           </>
         ) : (
@@ -239,7 +239,7 @@ export function StampBar({
           type="button"
           data-testid="undo-button"
           onClick={onUndo}
-          disabled={!canUndo}
+          disabled={!canUndo || isComplete}
           className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
         >
           <Undo2 className="h-3.5 w-3.5" />

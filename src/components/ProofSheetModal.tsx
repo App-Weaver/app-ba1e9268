@@ -147,9 +147,11 @@ export function ProofSheetModal({
         </button>
 
         <div className="flex flex-wrap items-center gap-1.5 pr-10">
-          <p className="text-[11px] font-bold tracking-[0.18em] text-[#9e3b24] uppercase">
-            {isFullPress ? "Full Press Edition" : "Proof Sheet"}
-          </p>
+          {!isFullPress && (
+            <p className="text-[11px] font-bold tracking-[0.18em] text-[#9e3b24] uppercase">
+              Proof Sheet
+            </p>
+          )}
           <span className="rounded-full border border-[#d6c9b8] bg-[#efe6d8] px-2 py-0.5 text-[10px] font-bold uppercase text-[#5e5145]">
             {state.variant === "impossible" ? "Impossible" : "Standard"}
           </span>
@@ -360,7 +362,7 @@ export function ProofSheetModal({
           className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
         >
           <RefreshCw className="h-4 w-4" />
-          <span>Play Again ({state.variant === "impossible" ? "Impossible" : "Standard"})</span>
+          <span>New Puzzle ({state.variant === "impossible" ? "Impossible" : "Standard"})</span>
         </button>
       </div>
     </div>

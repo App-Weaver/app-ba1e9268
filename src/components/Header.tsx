@@ -18,7 +18,7 @@ export function Header({ muted, onToggleMute, onOpenTutorial }: HeaderProps) {
         </div>
         <div className="min-w-0">
           <h1 className="truncate font-serif text-sm leading-tight font-bold tracking-tight text-[#231e1a] sm:text-base lg:text-xl">
-            Letterpress Lock
+            Letterpress
           </h1>
           <p className="hidden text-[11px] text-[#7c6d5f] lg:block">
             5×5 Skip-Wrap Word-Sliding Press

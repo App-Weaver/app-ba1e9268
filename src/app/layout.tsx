@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   applicationName: "Letterpress Lock",
-  title: "Letterpress Lock — 5x5 Spatial Word Puzzle",
+  title: "Letterpress",
   description:
     "Slide metal type tiles with Skip-Wrap mechanics and stamp interlocking 2–5 letter words into an antique letterpress frame.",
   appleWebApp: {

@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { computeGolfMedal, computeParBonus } from "@/engine/engine";
+import { positiveMod } from "@/engine/skipWrap";
 
 interface VisualTutorialModalProps {
   onClose: () => void;
@@ -21,7 +22,28 @@ interface VisualTutorialModalProps {
 
 const TOTAL_STEPS = 5;
 const SLIDE_LETTERS = ["A", "B", "C", "E"] as const;
+const DEMO_UNLOCKED_SLOTS = [0, 1, 3, 4] as const;
 const DEMO_PAR = 15;
+
+function computeDemoTileOffset(slotIdx: number, dragDx: number, cellPitchPx: number): number {
+  if (dragDx === 0 || cellPitchPx <= 0) return 0;
+  const unlockedIdx = DEMO_UNLOCKED_SLOTS.indexOf(slotIdx as (typeof DEMO_UNLOCKED_SLOTS)[number]);
+  if (unlockedIdx === -1) return 0;
+
+  const len = DEMO_UNLOCKED_SLOTS.length;
+  const stepFloat = dragDx / cellPitchPx;
+  const wholeSteps = Math.floor(stepFloat);
+  const frac = stepFloat - wholeSteps;
+
+  const fromSlot = DEMO_UNLOCKED_SLOTS[positiveMod(unlockedIdx + wholeSteps, len)];
+  const toSlot = DEMO_UNLOCKED_SLOTS[positiveMod(unlockedIdx + wholeSteps + 1, len)];
+
+  // Smoothly interpolate between consecutive unlocked slots (gliding underneath the locked pin at index 2)
+  const targetSlotPos =
+    Math.abs(toSlot - fromSlot) <= 4 ? fromSlot + (toSlot - fromSlot) * frac : fromSlot;
+
+  return (targetSlotPos - slotIdx) * cellPitchPx;
+}
 
 function buildDemoRail(offset: number) {
   const n = SLIDE_LETTERS.length;
@@ -42,6 +64,9 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
   // Step 1: Real draggable Skip-Wrap rail
   const [slideOffset, setSlideOffset] = useState(0);
   const [dragDx, setDragDx] = useState(0);
+  const [isDraggingRail, setIsDraggingRail] = useState(false);
+  const [railPitchPx, setRailPitchPx] = useState(54);
+  const railRef = useRef<HTMLDivElement | null>(null);
   const dragStartXRef = useRef<number | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
 
@@ -61,6 +86,7 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
     setStep(next);
     setSlideOffset(0);
     setDragDx(0);
+    setIsDraggingRail(false);
     dragStartXRef.current = null;
     activePointerIdRef.current = null;
     setDemoStamped(false);
@@ -72,7 +98,12 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
   function handleRailPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     dragStartXRef.current = e.clientX;
     activePointerIdRef.current = e.pointerId;
+    setIsDraggingRail(true);
     setDragDx(0);
+    const width = railRef.current?.getBoundingClientRect().width;
+    if (width && width > 0) {
+      setRailPitchPx(width / 5);
+    }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -82,20 +113,20 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
 
   function handleRailPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (activePointerIdRef.current !== e.pointerId || dragStartXRef.current === null) return;
-    const dx = e.clientX - dragStartXRef.current;
-    // Clamp live visual offset to a single slot width for crisp feedback
-    setDragDx(Math.max(-52, Math.min(52, dx)));
+    setDragDx(e.clientX - dragStartXRef.current);
   }
 
   function handleRailPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
     if (activePointerIdRef.current !== e.pointerId || dragStartXRef.current === null) return;
     const dx = e.clientX - dragStartXRef.current;
-    const steps = Math.round(dx / 52);
+    const pitch = railPitchPx > 0 ? railPitchPx : 54;
+    const steps = Math.round(dx / pitch);
     if (steps !== 0) {
       setSlideOffset((prev) => prev + steps);
     }
     dragStartXRef.current = null;
     activePointerIdRef.current = null;
+    setIsDraggingRail(false);
     setDragDx(0);
   }
 
@@ -152,38 +183,42 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
                 <span className="text-[#d49a3a]">Pin stays fixed</span>
               </div>
               <div
+                ref={railRef}
                 data-testid="tutorial-slide-rail"
                 onPointerDown={handleRailPointerDown}
                 onPointerMove={handleRailPointerMove}
                 onPointerUp={handleRailPointerEnd}
                 onPointerCancel={handleRailPointerEnd}
-                className="grid cursor-grab touch-none grid-cols-5 gap-1.5 overflow-hidden rounded-lg bg-[#181411] p-1.5 select-none active:cursor-grabbing"
+                className="relative grid cursor-grab touch-none grid-cols-5 gap-1.5 overflow-hidden rounded-lg bg-[#181411] p-1.5 select-none active:cursor-grabbing"
               >
-                {demoRail.map((item, idx) => (
-                  <div
-                    key={`${idx}-${item.locked ? "pin" : item.l}`}
-                    style={
-                      item.locked || dragDx === 0
-                        ? undefined
-                        : { transform: `translate3d(${dragDx}px, 0, 0)` }
-                    }
-                    className={`relative flex aspect-square items-center justify-center rounded-md font-serif text-lg font-bold ${
-                      dragDx === 0 ? "transition-all duration-200" : ""
-                    } ${
-                      item.locked
-                        ? "z-10 border border-[#4a4139] bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)]"
-                        : "border border-[#c7bfb2] bg-gradient-to-b from-[#f3efe8] to-[#dcd5c9] text-[#211c18] shadow-[0_3px_0_#9b9387]"
-                    }`}
-                  >
-                    {item.l}
-                    {item.locked && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute right-1 bottom-1 h-1.5 w-1.5 rounded-full bg-[#8c8175]"
-                      />
-                    )}
-                  </div>
-                ))}
+                {demoRail.map((item, idx) => {
+                  const tx = item.locked ? 0 : computeDemoTileOffset(idx, dragDx, railPitchPx);
+                  return (
+                    <div
+                      key={`${idx}-${item.locked ? "pin" : item.l}`}
+                      style={
+                        item.locked || tx === 0
+                          ? undefined
+                          : { transform: `translate3d(${tx}px, 0, 0)` }
+                      }
+                      className={`relative flex aspect-square items-center justify-center rounded-md font-serif text-lg font-bold ${
+                        isDraggingRail ? "" : "transition-transform duration-150 ease-out"
+                      } ${
+                        item.locked
+                          ? "z-10 border border-[#4a4139] bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)]"
+                          : "z-0 border border-[#c7bfb2] bg-gradient-to-b from-[#f3efe8] to-[#dcd5c9] text-[#211c18] shadow-[0_3px_0_#9b9387]"
+                      }`}
+                    >
+                      {item.l}
+                      {item.locked && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-1 bottom-1 h-1.5 w-1.5 rounded-full bg-[#8c8175]"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <button
                 type="button"

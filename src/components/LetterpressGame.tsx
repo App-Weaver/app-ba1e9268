@@ -461,12 +461,13 @@ export function LetterpressGame({
   }, [selectedCoords, state, audio, showTempFeedback, triggerStampJuice]);
 
   const handleUndo = useCallback(() => {
+    if (state.status === "full_press" || state.status === "proof_sheet") return;
     setSelectedCoords([]);
     setNudgeHint(null);
     setShowProofSheet(false);
     setState((prev) => undoMove(prev));
     audio.playDetentTick();
-  }, [audio]);
+  }, [audio, state.status]);
 
   const handleFinishProofSheet = useCallback(() => {
     setSelectedCoords([]);
@@ -1254,7 +1255,11 @@ export function LetterpressGame({
               selectedWord={selectedWord}
               selectedLetters={selectedLetters}
               validWordsCount={state.validWords.length}
-              canUndo={state.history.length > 0}
+              canUndo={
+                state.history.length > 0 &&
+                state.status !== "full_press" &&
+                state.status !== "proof_sheet"
+              }
               nudgeMessage={nudgeMessage}
               feedbackText={feedbackText}
               onStamp={handleStamp}
