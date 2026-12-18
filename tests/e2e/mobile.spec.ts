@@ -225,18 +225,36 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     const modal = page.getByTestId("visual-tutorial-modal");
     await expect(modal).toBeVisible();
 
-    // Step 1 interactive Skip-Wrap demo
-    await page.getByTestId("tutorial-try-slide").click();
+    // Step 1 interactive Skip-Wrap demo: mentions Standard boards start with pre-locked tiles & supports real dragging
+    await expect(modal).toContainText("Standard boards start with pre-locked");
+    await dragFromTile(page, page.getByTestId("tutorial-slide-rail"), [{ dx: 60, dy: 0 }]);
     await expect(modal).toContainText("Wrapped right (+1)");
 
-    // Step 2 interactive Stamp demo
+    // Step 2 interactive Stamp demo (without "3–5 letter")
     await page.getByTestId("tutorial-next-button").click();
+    await expect(modal).not.toContainText("3–5 letter");
+    await expect(modal).not.toContainText("3-5 letter");
     await page.getByTestId("tutorial-try-stamp").click();
     await expect(modal).toContainText("Stamped & Locked!");
 
-    // Step 3 Brass Cross & Start Playing
+    // Step 3 interactive Cross-Stamp Bonus demo
     await page.getByTestId("tutorial-next-button").click();
-    await expect(modal).toContainText("Cross-Lock for Brass");
+    await expect(modal).toContainText("Cross-Stamp Bonus");
+    await page.getByTestId("tutorial-try-cross").click();
+    await expect(modal).toContainText("Brass Cross Locked!");
+
+    // Step 4 interactive Combo Bonus demo
+    await page.getByTestId("tutorial-next-button").click();
+    await expect(modal).toContainText("Combo Bonus");
+    await page.getByTestId("tutorial-try-combo").click();
+    await page.getByTestId("tutorial-try-combo").click();
+    await expect(modal).toContainText("+100 Bonus Earned");
+
+    // Step 5 interactive Par Bonus simulator & Start Playing
+    await page.getByTestId("tutorial-next-button").click();
+    await expect(modal).toContainText("Par Bonus & Medals");
+    await page.getByTestId("tutorial-par-minus").click();
+    await expect(page.getByTestId("tutorial-par-bonus")).toContainText("+600 pts");
     await page.getByTestId("tutorial-done-button").click();
     await expect(modal).not.toBeVisible();
   });

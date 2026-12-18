@@ -1,24 +1,108 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, Stamp, X } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Minus,
+  Plus,
+  Sparkles,
+  Stamp,
+  Trophy,
+  X,
+} from "lucide-react";
+import { computeGolfMedal, computeParBonus } from "@/engine/engine";
 
 interface VisualTutorialModalProps {
   onClose: () => void;
 }
 
-const TOTAL_STEPS = 3;
+const TOTAL_STEPS = 5;
+const SLIDE_LETTERS = ["A", "B", "C", "E"] as const;
+const DEMO_PAR = 15;
+
+function buildDemoRail(offset: number) {
+  const n = SLIDE_LETTERS.length;
+  const shift = ((offset % n) + n) % n;
+  const rotated = SLIDE_LETTERS.map((_, i) => SLIDE_LETTERS[(i - shift + n) % n]);
+  return [
+    { l: rotated[0], locked: false },
+    { l: rotated[1], locked: false },
+    { l: "X", locked: true },
+    { l: rotated[2], locked: false },
+    { l: rotated[3], locked: false },
+  ];
+}
 
 export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
   const [step, setStep] = useState(0);
-  const [demoSlid, setDemoSlid] = useState(false);
+
+  // Step 1: Real draggable Skip-Wrap rail
+  const [slideOffset, setSlideOffset] = useState(0);
+  const [dragDx, setDragDx] = useState(0);
+  const dragStartXRef = useRef<number | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+
+  // Step 2: Stamp demo
   const [demoStamped, setDemoStamped] = useState(false);
+
+  // Step 3: Interactive Cross-Stamp bonus demo
+  const [demoCrossStamped, setDemoCrossStamped] = useState(false);
+
+  // Step 4: Interactive Combo bonus demo (0 -> 1 -> 2 stamps)
+  const [demoComboStep, setDemoComboStep] = useState<0 | 1 | 2>(0);
+
+  // Step 5: Interactive Par bonus simulator
+  const [demoParSlides, setDemoParSlides] = useState(DEMO_PAR);
 
   function goToStep(next: number) {
     setStep(next);
-    setDemoSlid(false);
+    setSlideOffset(0);
+    setDragDx(0);
+    dragStartXRef.current = null;
+    activePointerIdRef.current = null;
     setDemoStamped(false);
+    setDemoCrossStamped(false);
+    setDemoComboStep(0);
+    setDemoParSlides(DEMO_PAR);
   }
+
+  function handleRailPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    dragStartXRef.current = e.clientX;
+    activePointerIdRef.current = e.pointerId;
+    setDragDx(0);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors in synthetic tests
+    }
+  }
+
+  function handleRailPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (activePointerIdRef.current !== e.pointerId || dragStartXRef.current === null) return;
+    const dx = e.clientX - dragStartXRef.current;
+    // Clamp live visual offset to a single slot width for crisp feedback
+    setDragDx(Math.max(-52, Math.min(52, dx)));
+  }
+
+  function handleRailPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    if (activePointerIdRef.current !== e.pointerId || dragStartXRef.current === null) return;
+    const dx = e.clientX - dragStartXRef.current;
+    const steps = Math.round(dx / 52);
+    if (steps !== 0) {
+      setSlideOffset((prev) => prev + steps);
+    }
+    dragStartXRef.current = null;
+    activePointerIdRef.current = null;
+    setDragDx(0);
+  }
+
+  const demoRail = buildDemoRail(slideOffset);
+  const demoMedal = computeGolfMedal(demoParSlides, DEMO_PAR);
+  const demoParBonus = computeParBonus(demoParSlides, DEMO_PAR, true);
+  const demoParDelta = demoParSlides - DEMO_PAR;
 
   return (
     <div
@@ -30,7 +114,7 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
       onClick={onClose}
     >
       <div
-        className="animate-sheet-in relative w-full max-w-sm rounded-2xl border-2 border-[#cbbca8] bg-[#faf5ec] p-5 text-[#231e1a] shadow-2xl"
+        className="animate-sheet-in relative max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border-2 border-[#cbbca8] bg-[#faf5ec] p-5 text-[#231e1a] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -48,7 +132,7 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
           </button>
         </div>
 
-        {/* Step 1: Skip-Wrap Sliding */}
+        {/* Step 1: Skip-Wrap Sliding (Real draggable example!) */}
         {step === 0 && (
           <div className="mt-2 flex flex-col gap-3">
             <h2 className="font-serif text-xl font-bold tracking-tight">
@@ -58,52 +142,64 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
             {/* Interactive 1x5 Cast-Iron Demo Rail */}
             <div className="rounded-xl border-2 border-[#3d352e] bg-[#231e1a] p-3 shadow-inner">
               <div className="mb-2 flex items-center justify-between text-[10px] font-semibold tracking-wider text-[#b7aa9b] uppercase">
-                <span>{demoSlid ? "Wrapped right (+1)" : "Row with 1 locked pin"}</span>
+                <span>
+                  {slideOffset === 0
+                    ? "Drag row left or right"
+                    : slideOffset > 0
+                      ? `Wrapped right (+${slideOffset})`
+                      : `Wrapped left (${slideOffset})`}
+                </span>
                 <span className="text-[#d49a3a]">Pin stays fixed</span>
               </div>
-              <div className="grid grid-cols-5 gap-1.5 rounded-lg bg-[#181411] p-1.5">
-                {(demoSlid
-                  ? [
-                      { l: "E", locked: false },
-                      { l: "A", locked: false },
-                      { l: "X", locked: true },
-                      { l: "B", locked: false },
-                      { l: "C", locked: false },
-                    ]
-                  : [
-                      { l: "A", locked: false },
-                      { l: "B", locked: false },
-                      { l: "X", locked: true },
-                      { l: "C", locked: false },
-                      { l: "E", locked: false },
-                    ]
-                ).map((item, idx) => (
+              <div
+                data-testid="tutorial-slide-rail"
+                onPointerDown={handleRailPointerDown}
+                onPointerMove={handleRailPointerMove}
+                onPointerUp={handleRailPointerEnd}
+                onPointerCancel={handleRailPointerEnd}
+                className="grid cursor-grab touch-none grid-cols-5 gap-1.5 overflow-hidden rounded-lg bg-[#181411] p-1.5 select-none active:cursor-grabbing"
+              >
+                {demoRail.map((item, idx) => (
                   <div
-                    key={`${item.l}-${idx}`}
-                    className={`flex aspect-square items-center justify-center rounded-md font-serif text-lg font-bold transition-all duration-300 ${
+                    key={`${idx}-${item.locked ? "pin" : item.l}`}
+                    style={
+                      item.locked || dragDx === 0
+                        ? undefined
+                        : { transform: `translate3d(${dragDx}px, 0, 0)` }
+                    }
+                    className={`relative flex aspect-square items-center justify-center rounded-md font-serif text-lg font-bold ${
+                      dragDx === 0 ? "transition-all duration-200" : ""
+                    } ${
                       item.locked
-                        ? "border border-[#4a4139] bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)]"
+                        ? "z-10 border border-[#4a4139] bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)]"
                         : "border border-[#c7bfb2] bg-gradient-to-b from-[#f3efe8] to-[#dcd5c9] text-[#211c18] shadow-[0_3px_0_#9b9387]"
                     }`}
                   >
                     {item.l}
+                    {item.locked && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-1 bottom-1 h-1.5 w-1.5 rounded-full bg-[#8c8175]"
+                      />
+                    )}
                   </div>
                 ))}
               </div>
               <button
                 type="button"
                 data-testid="tutorial-try-slide"
-                onClick={() => setDemoSlid((v) => !v)}
+                onClick={() => setSlideOffset((v) => v + 1)}
                 className="mt-2.5 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#352e28] text-xs font-semibold text-[#f4ede2] transition hover:bg-[#463d35] active:scale-[0.98]"
               >
                 <ArrowRight className="h-3.5 w-3.5 text-[#d49a3a]" />
-                <span>{demoSlid ? "Reset Slide Demo" : "Try Skip-Wrap Slide →"}</span>
+                <span>Slide Right (+1) or Drag Tiles</span>
               </button>
             </div>
 
             <p className="text-xs leading-relaxed text-[#5e5145]">
-              Every board starts with 3–5 pre-locked <strong className="text-[#231e1a]">Riveted</strong>{" "}
-              anchor tiles. Drag any row or column—unlocked tiles wrap around edges and glide{" "}
+              <strong className="text-[#231e1a]">Standard</strong> boards start with pre-locked{" "}
+              <strong className="text-[#231e1a]">Riveted</strong> anchor tiles. Drag any row or
+              column—unlocked tiles wrap around edges and glide{" "}
               <strong className="text-[#231e1a]">underneath</strong> locked pins.
             </p>
           </div>
@@ -121,14 +217,16 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
                 <span>{demoStamped ? "Stamped & Locked!" : "Valid word has glowing letters"}</span>
                 {demoStamped && (
                   <span className="rounded bg-[#d49a3a]/25 px-1.5 py-0.5 text-[#f2c66d]">
-                    +100 pts · +1 slide
+                    +100 pts
                   </span>
                 )}
               </div>
               <div className="grid grid-cols-5 gap-1.5 rounded-lg bg-[#181411] p-1.5">
                 {["C", "R", "A", "N", "E"].map((letter, idx) => (
-                  <div
+                  <button
                     key={idx}
+                    type="button"
+                    onClick={() => setDemoStamped((v) => !v)}
                     className={`relative flex aspect-square items-center justify-center rounded-md font-serif text-lg font-bold transition-all duration-300 ${
                       demoStamped
                         ? "animate-ink-stamp border border-[#4a4139] bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf] shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)]"
@@ -142,7 +240,7 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
                         className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#d49a3a]"
                       />
                     )}
-                  </div>
+                  </button>
                 ))}
               </div>
               <button
@@ -157,28 +255,41 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
             </div>
 
             <p className="text-xs leading-relaxed text-[#5e5145]">
-              Words never auto-lock. Tap any 3–5 letter word with glowing letters (left-to-right or
+              Words never auto-lock. Tap any word with glowing letters (left-to-right or
               top-to-bottom), then press <strong className="text-[#231e1a]">Stamp</strong>.
             </p>
           </div>
         )}
 
-        {/* Step 3: Brass Intersections & Full Press */}
+        {/* Step 3: Interactive Cross-Stamp Bonus */}
         {step === 2 && (
           <div className="mt-2 flex flex-col gap-3">
             <h2 className="font-serif text-xl font-bold tracking-tight">
-              3. Cross-Lock for Brass 2×–3×
+              3. Cross-Stamp Bonus
             </h2>
 
             <div className="rounded-xl border-2 border-[#3d352e] bg-[#231e1a] p-3 shadow-inner">
+              <div className="mb-2 flex items-center justify-between text-[10px] font-semibold tracking-wider text-[#b7aa9b] uppercase">
+                <span>
+                  {demoCrossStamped ? "Brass Cross Locked!" : "CAT crosses locked BAR"}
+                </span>
+                {demoCrossStamped ? (
+                  <span className="rounded bg-[#d49a3a]/25 px-1.5 py-0.5 text-[#f2c66d]">
+                    +100 · +50 Cross
+                  </span>
+                ) : (
+                  <span className="text-[#e39b88]">1× Cross Preview</span>
+                )}
+              </div>
+
               <div className="mx-auto grid w-36 grid-cols-3 gap-1.5 rounded-lg bg-[#181411] p-1.5">
                 {[
                   { l: "", type: "empty" },
                   { l: "B", type: "locked" },
                   { l: "", type: "empty" },
-                  { l: "C", type: "locked" },
-                  { l: "A", type: "brass" },
-                  { l: "T", type: "locked" },
+                  { l: "C", type: demoCrossStamped ? "locked" : "selected" },
+                  { l: "A", type: demoCrossStamped ? "brass" : "cross-preview" },
+                  { l: "T", type: demoCrossStamped ? "locked" : "selected" },
                   { l: "", type: "empty" },
                   { l: "R", type: "locked" },
                   { l: "", type: "empty" },
@@ -188,10 +299,14 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
                   ) : (
                     <div
                       key={idx}
-                      className={`relative flex aspect-square items-center justify-center rounded-md font-serif text-lg font-bold ${
+                      className={`relative flex aspect-square items-center justify-center rounded-md font-serif text-lg font-bold transition-all duration-300 ${
                         cell.type === "brass"
-                          ? "border-2 border-[#d49a3a] bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] shadow-[0_0_10px_rgba(212,154,58,0.45)]"
-                          : "border border-[#4a4139] bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf]"
+                          ? "animate-ink-stamp border-2 border-[#d49a3a] bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] shadow-[0_0_10px_rgba(212,154,58,0.45)]"
+                          : cell.type === "cross-preview"
+                            ? "border-2 border-[#9e3b24] bg-gradient-to-b from-[#3b3228] to-[#26201a] text-[#f7e7c4] shadow-[0_0_10px_rgba(158,59,36,0.45)]"
+                            : cell.type === "selected"
+                              ? "border-2 border-[#9e3b24] bg-gradient-to-b from-[#fffaf1] to-[#f0e3cf] text-[#231e1a]"
+                              : "border border-[#4a4139] bg-gradient-to-b from-[#332d28] to-[#26211d] text-[#f2eadf]"
                       }`}
                     >
                       {cell.l}
@@ -201,35 +316,193 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
                           className="absolute right-1 bottom-1 h-2 w-2 rounded-full bg-[#e3ab44]"
                         />
                       )}
+                      {cell.type === "cross-preview" && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-1 bottom-1 h-2 w-2 rounded-full bg-[#9e3b24]"
+                        />
+                      )}
                     </div>
                   ),
                 )}
               </div>
 
-              <div className="mt-2.5 flex items-center justify-center gap-3 text-[11px] text-[#e5dac9]">
-                <span className="inline-flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-[#d49a3a]" />
-                  Golf Par: Gold · Silver · Bronze Stamp
+              <button
+                type="button"
+                data-testid="tutorial-try-cross"
+                onClick={() => setDemoCrossStamped((v) => !v)}
+                className="mt-2.5 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#9e3b24] text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-[0.98]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {demoCrossStamped ? "Reset Cross Demo" : "Stamp CAT (+50 Cross Bonus)"}
                 </span>
-              </div>
+              </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] font-semibold text-[#5e5145]">
-              <div className="rounded-lg border border-[#dfd3c2] bg-white/70 py-1.5">
-                ⬜ Unlocked
+            <p className="text-xs leading-relaxed text-[#5e5145]">
+              Crossing perpendicular locked tiles awards escalating bonuses:{" "}
+              <strong className="font-mono text-[#231e1a]">+50, +150, +300, +500, +750</strong> for
+              1×–5× crosses!
+            </p>
+          </div>
+        )}
+
+        {/* Step 4: Interactive Combo Bonus */}
+        {step === 3 && (
+          <div className="mt-2 flex flex-col gap-3">
+            <h2 className="font-serif text-xl font-bold tracking-tight">
+              4. Back-to-Back Combo Bonus
+            </h2>
+
+            <div className="rounded-xl border-2 border-[#3d352e] bg-[#231e1a] p-3 shadow-inner">
+              <div className="mb-2 flex items-center justify-between text-[10px] font-semibold tracking-wider text-[#b7aa9b] uppercase">
+                <span className="inline-flex items-center gap-1">
+                  <Flame className="h-3 w-3 text-[#d49a3a]" />
+                  {demoComboStep === 0
+                    ? "Stamp 2 words in a row"
+                    : demoComboStep === 1
+                      ? "1× Stamped — Combo Armed!"
+                      : "2× Combo! +100 Bonus Earned"}
+                </span>
+                <span className="font-mono text-[#f2c66d]">
+                  {demoComboStep === 0 ? "0 pts" : demoComboStep === 1 ? "+100 pts" : "+300 pts"}
+                </span>
               </div>
-              <div className="rounded-lg border border-[#dfd3c2] bg-white/70 py-1.5">
-                ⬛ Locked
+
+              <div className="space-y-1.5">
+                {[
+                  { word: "CRANE", stamped: demoComboStep >= 1, badge: "+100 Word" },
+                  {
+                    word: "SLATE",
+                    stamped: demoComboStep >= 2,
+                    badge: "+100 Word · +100 Combo",
+                  },
+                ].map((row) => (
+                  <div
+                    key={row.word}
+                    className={`flex items-center justify-between rounded-lg border px-2.5 py-2 transition-all duration-300 ${
+                      row.stamped
+                        ? "border-[#4a4139] bg-[#2d2621] text-[#f2eadf]"
+                        : "border-[#d49a3a]/60 bg-[#181411] text-[#f4ede2]"
+                    }`}
+                  >
+                    <span className="font-serif text-sm font-bold tracking-[0.2em]">
+                      {row.word}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                        row.stamped
+                          ? "bg-[#d49a3a]/25 text-[#f2c66d]"
+                          : "bg-[#352e28] text-[#b7aa9b]"
+                      }`}
+                    >
+                      {row.stamped ? row.badge : "Ready"}
+                    </span>
+                  </div>
+                ))}
               </div>
-              <div className="rounded-lg border border-[#dfd3c2] bg-white/70 py-1.5">
-                🟨 Brass Cross
+
+              <button
+                type="button"
+                data-testid="tutorial-try-combo"
+                onClick={() =>
+                  setDemoComboStep((prev) => (prev === 0 ? 1 : prev === 1 ? 2 : 0))
+                }
+                className="mt-2.5 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#9e3b24] text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-[0.98]"
+              >
+                <Flame className="h-3.5 w-3.5" />
+                <span>
+                  {demoComboStep === 0
+                    ? "1. Stamp CRANE (+100)"
+                    : demoComboStep === 1
+                      ? "2. Stamp SLATE (+100 + 100 Combo)"
+                      : "Reset Combo Demo"}
+                </span>
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-[#5e5145]">
+              Stamp multiple words without sliding in between: your 2nd consecutive stamp and every
+              one after adds <strong className="font-mono text-[#9e3b24]">+100 Combo</strong>.
+              Sliding resets the streak.
+            </p>
+          </div>
+        )}
+
+        {/* Step 5: Interactive Par Bonus & Golf Medals */}
+        {step === 4 && (
+          <div className="mt-2 flex flex-col gap-3">
+            <h2 className="font-serif text-xl font-bold tracking-tight">
+              5. Par Bonus &amp; Medals
+            </h2>
+
+            <div className="rounded-xl border-2 border-[#3d352e] bg-[#231e1a] p-3 text-[#f4ede2] shadow-inner">
+              <div className="flex items-center justify-between text-[10px] font-semibold tracking-wider text-[#b7aa9b] uppercase">
+                <span className="inline-flex items-center gap-1">
+                  <Trophy className="h-3 w-3 text-[#d49a3a]" />
+                  Par {DEMO_PAR} Simulator
+                </span>
+                <span
+                  data-testid="tutorial-par-medal"
+                  className={`rounded-full px-2 py-0.5 font-bold ${
+                    demoMedal === "gold"
+                      ? "bg-[#d49a3a]/25 text-[#f2c66d]"
+                      : demoMedal === "silver"
+                        ? "bg-[#a6adb8]/25 text-[#d8dde6]"
+                        : "bg-[#b06b3b]/30 text-[#e9b188]"
+                  }`}
+                >
+                  {demoMedal === "gold"
+                    ? "Gold Stamp"
+                    : demoMedal === "silver"
+                      ? "Silver Stamp"
+                      : "Bronze Stamp"}
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg bg-[#181411] p-2">
+                <button
+                  type="button"
+                  data-testid="tutorial-par-minus"
+                  onClick={() => setDemoParSlides((s) => Math.max(5, s - 1))}
+                  aria-label="Fewer slides"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#352e28] text-[#f4ede2] transition hover:bg-[#463d35] active:scale-95"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <div className="text-center">
+                  <div className="font-mono text-base font-bold">
+                    {demoParSlides} slides{" "}
+                    <span className="text-xs font-normal text-[#b7aa9b]">
+                      ({demoParDelta === 0 ? "Even" : demoParDelta > 0 ? `+${demoParDelta}` : demoParDelta})
+                    </span>
+                  </div>
+                  <div
+                    data-testid="tutorial-par-bonus"
+                    className="font-mono text-xs font-bold text-[#f2c66d]"
+                  >
+                    Par Bonus: +{demoParBonus} pts
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="tutorial-par-plus"
+                  onClick={() => setDemoParSlides((s) => Math.min(25, s + 1))}
+                  aria-label="More slides"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#352e28] text-[#f4ede2] transition hover:bg-[#463d35] active:scale-95"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
               </div>
             </div>
 
             <p className="text-xs leading-relaxed text-[#5e5145]">
-              Slide as much as you need—finish under Par for a{" "}
-              <strong className="text-[#231e1a]">Gold Stamp</strong>, within Par+5 for{" "}
-              <strong className="text-[#231e1a]">Silver</strong>, or complete anytime for{" "}
+              Lock all 25 tiles for <strong className="font-mono text-[#231e1a]">+500</strong> at
+              Par, <strong className="font-mono text-[#2c6b4f]">+100</strong> per slide under Par,
+              and <strong className="font-mono text-[#9e3b24]">−100</strong> per slide over Par
+              (floored at 0). Finish ≤ Par for <strong className="text-[#231e1a]">Gold</strong>,
+              Par+5 for <strong className="text-[#231e1a]">Silver</strong>, or anytime for{" "}
               <strong className="text-[#231e1a]">Bronze</strong>!
             </p>
           </div>
