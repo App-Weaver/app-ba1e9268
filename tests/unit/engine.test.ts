@@ -230,7 +230,7 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
     expect(duplicate.stamped).toBe(false);
   });
 
-  it("allows common 2-letter glue words (AT, IN, ON, TO, UP, OR) in Impossible mode (50 pts base)", () => {
+  it("rejects 2-letter words (AT, IN, ON, TO, UP, OR) in Impossible mode (3–5 letters only)", () => {
     const board = makeCustomBoard(
       ["ATXXX", "INYYY", "ONZZZ", "TOQQQ", "UPORV"],
       DEFAULT_PAR_SLIDES,
@@ -243,18 +243,15 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       ],
     );
     const state0 = createGameState(board, "practice", "impossible");
-    expect(state0.validWords.some((w) => w.word === "AT")).toBe(true);
+    expect(state0.validWords.some((w) => w.word === "AT")).toBe(false);
 
-    // Stamp 2-letter glue word AT to absorb the single stranded 'T' tile
+    // 2-letter word AT must be rejected in Impossible mode
     const res = stampWord(state0, [
       { r: 0, c: 0 },
       { r: 0, c: 1 },
     ]);
-    expect(res.stamped).toBe(true);
-    expect(res.record?.word).toBe("AT");
-    expect(res.record?.basePoints).toBe(50);
-    expect(res.record?.points).toBe(50);
-    expect(res.state.status).toBe("full_press");
+    expect(res.stamped).toBe(false);
+    expect(res.state.status).toBe("playing");
   });
 
   it("awards escalating Cross-Stamp Bonus on perpendicular locks and +0 on same-axis extensions (CART -> CARTS)", () => {
@@ -430,7 +427,7 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
     expect(computeComboBonus(1)).toBe(100);
     expect(computeComboBonus(4)).toBe(100);
     expect([2, 3, 4, 5].map((len) => computeBasePoints(len, "impossible"))).toEqual([
-      50, 100, 200, 400,
+      0, 100, 200, 400,
     ]);
     expect([2, 3, 4, 5].map((len) => computeBasePoints(len, "standard"))).toEqual([
       100, 100, 100, 100,

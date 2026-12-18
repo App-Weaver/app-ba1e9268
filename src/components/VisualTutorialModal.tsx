@@ -109,16 +109,16 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
           </div>
         )}
 
-        {/* Step 2: Glints & Manual Stamping */}
+        {/* Step 2: Glowing Letters & Manual Stamping */}
         {step === 1 && (
           <div className="mt-2 flex flex-col gap-3">
             <h2 className="font-serif text-xl font-bold tracking-tight">
-              2. Spot Glints &amp; Stamp
+              2. Spot Glowing Letters &amp; Stamp
             </h2>
 
             <div className="rounded-xl border-2 border-[#3d352e] bg-[#231e1a] p-3 shadow-inner">
               <div className="mb-2 flex items-center justify-between text-[10px] font-semibold tracking-wider text-[#b7aa9b] uppercase">
-                <span>{demoStamped ? "Stamped & Locked!" : "Valid word glints gold"}</span>
+                <span>{demoStamped ? "Stamped & Locked!" : "Valid word has glowing letters"}</span>
                 {demoStamped && (
                   <span className="rounded bg-[#d49a3a]/25 px-1.5 py-0.5 text-[#f2c66d]">
                     +100 pts · +1 slide
@@ -157,7 +157,7 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
             </div>
 
             <p className="text-xs leading-relaxed text-[#5e5145]">
-              Words never auto-lock. Tap any glinting 3–5 letter word (left-to-right or
+              Words never auto-lock. Tap any 3–5 letter word with glowing letters (left-to-right or
               top-to-bottom), then press <strong className="text-[#231e1a]">Stamp</strong>.
             </p>
           </div>

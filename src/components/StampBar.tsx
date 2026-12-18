@@ -1,8 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Flag, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import { Calculator, Flag, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
 import type { GameStatus, GameVariant, ValidWord } from "@/engine/types";
+
+export interface StampScoreFloater {
+  readonly id: number;
+  readonly label: string;
+  readonly points: number;
+  readonly tone: "word" | "cross" | "combo" | "par";
+  readonly offsetX: number;
+  readonly delayMs: number;
+}
 
 interface StampBarProps {
   status: GameStatus;
@@ -19,10 +28,11 @@ interface StampBarProps {
   feedbackText: string | null;
   aiTip: string | null;
   aiLoading: boolean;
+  scoreFloaters: readonly StampScoreFloater[];
   onStamp: () => void;
   onClearSelection: () => void;
   onUndo: () => void;
-  onCycleWord: () => void;
+  onOpenScoring: () => void;
   onFinishProofSheet: () => void;
   onNudge: () => void;
   onRequestAiTip: () => void;
@@ -45,10 +55,11 @@ export function StampBar({
   feedbackText,
   aiTip,
   aiLoading,
+  scoreFloaters,
   onStamp,
   onClearSelection,
   onUndo,
-  onCycleWord,
+  onOpenScoring,
   onFinishProofSheet,
   onNudge,
   onRequestAiTip,
@@ -97,8 +108,37 @@ export function StampBar({
         </div>
       )}
 
+      {/* Expanded pre-stamp bonus breakdown so players clearly see word + bonuses before stamping */}
+      {!confirmingFinish && !isComplete && selectedWord && (
+        <div
+          data-testid="pre-stamp-bonus-preview"
+          className="animate-notice-in flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[#d49a3a]/50 bg-[#faf5ec] px-3 py-1.5 text-[11px] text-[#3a3027] shadow-2xs"
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-md border border-[#dfd3c2] bg-white px-1.5 py-0.5 font-semibold text-[#231e1a]">
+              Word <span className="font-mono">+{selectedWord.basePoints}</span>
+            </span>
+            {selectedWord.crossStampBonus > 0 && (
+              <span className="rounded-md bg-[#d49a3a]/25 px-1.5 py-0.5 font-bold text-[#7a4f0a]">
+                Cross-Stamp ({selectedWord.perpendicularCrossCount}×){" "}
+                <span className="font-mono">+{selectedWord.crossStampBonus}</span>
+              </span>
+            )}
+            {selectedWord.comboBonus > 0 && (
+              <span className="rounded-md bg-[#9e3b24]/15 px-1.5 py-0.5 font-bold text-[#9e3b24]">
+                Combo ({stampCombo + 1} in a row){" "}
+                <span className="font-mono">+{selectedWord.comboBonus}</span>
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-xs font-extrabold text-[#9e3b24]">
+            Total +{selectedWord.totalPoints}
+          </span>
+        </div>
+      )}
+
       {/* Compact inline feedback or AI tip banner */}
-      {!confirmingFinish && (feedbackText || aiTip) && (
+      {!confirmingFinish && !selectedWord && (feedbackText || aiTip) && (
         <div
           role="status"
           className="animate-notice-in flex items-center justify-between gap-2 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 py-1 text-xs text-[#4a3e33]"
@@ -107,8 +147,40 @@ export function StampBar({
         </div>
       )}
 
-      {/* Primary Stamp / Final-Stamp row */}
-      <div className="flex items-center gap-1.5">
+      {/* Primary Stamp / Final-Stamp row with animated +x score floaters */}
+      <div className="relative flex items-center gap-1.5">
+        {scoreFloaters.length > 0 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-full z-30 flex justify-center"
+          >
+            {scoreFloaters.map((floater) => {
+              const toneClass =
+                floater.tone === "cross"
+                  ? "border-[#b87b22] bg-[#d49a3a] text-[#231e1a]"
+                  : floater.tone === "combo"
+                    ? "border-[#87311d] bg-[#9e3b24] text-white"
+                    : floater.tone === "par"
+                      ? "border-[#2c6b4f] bg-[#2c6b4f] text-white"
+                      : "border-[#3d352e] bg-[#231e1a] text-[#f4ede2]";
+              return (
+                <span
+                  key={floater.id}
+                  data-testid="stamp-score-floater"
+                  style={
+                    {
+                      "--fx": `${floater.offsetX}px`,
+                      animationDelay: `${floater.delayMs}ms`,
+                    } as CSSProperties
+                  }
+                  className={`animate-score-float absolute bottom-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-xs font-extrabold shadow-md ${toneClass}`}
+                >
+                  +{floater.points} {floater.label}
+                </span>
+              );
+            })}
+          </div>
+        )}
         {isComplete ? (
           <>
             <button
@@ -144,30 +216,19 @@ export function StampBar({
               <Stamp className="h-4 w-4 shrink-0" />
               {selectedWord ? (
                 <span className="flex items-center gap-1.5 truncate">
-                  <span>
-                    Stamp {selectedWord.clueLabel ? `${selectedWord.clueLabel} ` : ""}
-                    {selectedWord.word}
+                  <span>Stamp {selectedWord.word}</span>
+                  <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-xs font-extrabold text-white">
+                    +{selectedWord.totalPoints}
                   </span>
-                  {selectedWord.crossStampBonus > 0 && (
-                    <span className="rounded bg-[#d49a3a] px-1.5 py-0.5 text-[10px] font-extrabold text-[#231e1a]">
-                      +{selectedWord.crossStampBonus} X
-                    </span>
-                  )}
-                  {selectedWord.comboBonus > 0 && (
-                    <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                      {stampCombo + 1}×
-                    </span>
-                  )}
-                  <span className="font-mono text-xs opacity-90">+{selectedWord.totalPoints}</span>
                 </span>
               ) : selectedLetters.length > 0 ? (
                 <span className="truncate">
-                  {selectedLetters} — {isImpossible ? "select 2–5 letter word" : "select an aligned clue"}
+                  {selectedLetters} — {isImpossible ? "select 3–5 letter word" : "select an aligned clue"}
                 </span>
               ) : (
                 <span className="truncate">
                   {validWordsCount > 0
-                    ? `${validWordsCount} aligned ${validWordsCount === 1 ? (isImpossible ? "word" : "clue") : isImpossible ? "words" : "clues"} • Tap glint`
+                    ? `${validWordsCount} aligned ${validWordsCount === 1 ? (isImpossible ? "word" : "clue") : isImpossible ? "words" : "clues"} • Tap glowing letters`
                     : isImpossible
                       ? "Slide rows or columns to form words"
                       : "Slide rows or columns to align clues"}
@@ -216,13 +277,12 @@ export function StampBar({
 
         <button
           type="button"
-          data-testid="cycle-word-button"
-          onClick={onCycleWord}
-          disabled={validWordsCount === 0 || isComplete}
-          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+          data-testid="scoring-button"
+          onClick={onOpenScoring}
+          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95"
         >
-          <Check className="h-3.5 w-3.5 text-[#b87b22]" />
-          <span>{isImpossible ? "Words" : "Clues"} ({validWordsCount})</span>
+          <Calculator className="h-3.5 w-3.5 text-[#b87b22]" />
+          <span>Scoring</span>
         </button>
 
         {isImpossible ? (

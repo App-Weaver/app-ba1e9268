@@ -36,7 +36,7 @@ export function computeBasePoints(
   if (wordLength >= 5) return 400;
   if (wordLength === 4) return 200;
   if (wordLength === 3) return 100;
-  return 50;
+  return 0;
 }
 
 function buildValidWord(
@@ -86,7 +86,7 @@ function buildValidWord(
 /**
  * Finds all currently stampable words on the board:
  * - In Standard mode (with solutionGrid): ONLY unsolved clue words aligned on their exact row/col track.
- * - In Impossible mode: any valid 2-5 letter horizontal (L->R) or vertical (T->B) dictionary word
+ * - In Impossible mode: any valid 3-5 letter horizontal (L->R) or vertical (T->B) dictionary word
  *   containing at least 1 unlocked tile.
  */
 export function findValidWords(
@@ -118,10 +118,10 @@ export function findValidWords(
       }
     }
   } else {
-    // Horizontal (left-to-right)
+    // Horizontal (left-to-right), 3 to 5 letters
     for (let r = 0; r < BOARD_SIZE; r++) {
-      for (let start = 0; start <= BOARD_SIZE - 2; start++) {
-        for (let len = 2; len <= BOARD_SIZE - start; len++) {
+      for (let start = 0; start <= BOARD_SIZE - 3; start++) {
+        for (let len = 3; len <= BOARD_SIZE - start; len++) {
           let word = "";
           let hasUnlocked = false;
           const coords: Coord[] = [];
@@ -138,10 +138,10 @@ export function findValidWords(
       }
     }
 
-    // Vertical (top-to-bottom)
+    // Vertical (top-to-bottom), 3 to 5 letters
     for (let c = 0; c < BOARD_SIZE; c++) {
-      for (let start = 0; start <= BOARD_SIZE - 2; start++) {
-        for (let len = 2; len <= BOARD_SIZE - start; len++) {
+      for (let start = 0; start <= BOARD_SIZE - 3; start++) {
+        for (let len = 3; len <= BOARD_SIZE - start; len++) {
           let word = "";
           let hasUnlocked = false;
           const coords: Coord[] = [];
@@ -178,7 +178,7 @@ export type ValidationResult =
 /**
  * Validates a manual tile selection for stamping.
  * - In Standard mode: requires exact-track match against an unsolved clue's word, axis, and row/col.
- * - In Impossible mode: accepts any contiguous 2-5 letter L->R or T->B dictionary word with >= 1 unlocked tile.
+ * - In Impossible mode: accepts any contiguous 3-5 letter L->R or T->B dictionary word with >= 1 unlocked tile.
  */
 export function validateSelection(
   grid: Grid,
@@ -187,8 +187,8 @@ export function validateSelection(
   solutionGrid?: readonly (readonly string[])[],
   stampCombo = 0,
 ): ValidationResult {
-  if (coords.length < 2 || coords.length > 5) {
-    return { valid: false, reason: "Select 2 to 5 contiguous tiles." };
+  if (coords.length < 3 || coords.length > 5) {
+    return { valid: false, reason: "Select 3 to 5 contiguous tiles." };
   }
 
   for (const { r, c } of coords) {

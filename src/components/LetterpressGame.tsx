@@ -42,8 +42,9 @@ import { InlineCluesPanel } from "./InlineCluesPanel";
 import { InstallPromptModal } from "./InstallPromptModal";
 import type { BurstEvent } from "./ParticleBurst";
 import { ProofSheetModal } from "./ProofSheetModal";
+import { ScoringModal } from "./ScoringModal";
 import { SolutionCluesModal } from "./SolutionCluesModal";
-import { StampBar } from "./StampBar";
+import { StampBar, type StampScoreFloater } from "./StampBar";
 import { VisualTutorialModal } from "./VisualTutorialModal";
 
 const TUTORIAL_SEEN_KEY = "letterpress_lock_tutorial_seen_v1";
@@ -88,6 +89,7 @@ export function LetterpressGame({
   const [selectedCoords, setSelectedCoords] = useState<Coord[]>([]);
   const [showProofSheet, setShowProofSheet] = useState(false);
   const [showClues, setShowClues] = useState(false);
+  const [showScoring, setShowScoring] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
@@ -104,8 +106,10 @@ export function LetterpressGame({
   const [shakeLevel, setShakeLevel] = useState<"none" | "sm" | "lg">("none");
   const [recentlyStampedKeys, setRecentlyStampedKeys] = useState<Set<string>>(() => new Set());
   const [bursts, setBursts] = useState<BurstEvent[]>([]);
+  const [scoreFloaters, setScoreFloaters] = useState<StampScoreFloater[]>([]);
 
   const burstIdRef = useRef(0);
+  const floaterIdRef = useRef(0);
   const practiceCounterRef = useRef(1);
   const feedbackTimerRef = useRef<number | null>(null);
   const replayCommitTimerRef = useRef<number | null>(null);
@@ -332,6 +336,46 @@ export function LetterpressGame({
     const isFullPress = res.state.status === "full_press";
     triggerStampJuice(res.record.coords, res.record.multiplier, isFullPress);
 
+    // Spawn staggered floating +x score chips rising out of the Stamp button for word + each earned bonus
+    const chips: Array<{ label: string; points: number; tone: StampScoreFloater["tone"] }> = [
+      { label: res.record.word, points: res.record.basePoints, tone: "word" },
+    ];
+    if (res.record.crossStampBonus > 0) {
+      chips.push({
+        label: "Cross-Stamp",
+        points: res.record.crossStampBonus,
+        tone: "cross",
+      });
+    }
+    if (res.record.comboBonus > 0) {
+      chips.push({
+        label: "Combo",
+        points: res.record.comboBonus,
+        tone: "combo",
+      });
+    }
+    if (isFullPress && res.state.parBonus > 0) {
+      chips.push({
+        label: "Par Bonus",
+        points: res.state.parBonus,
+        tone: "par",
+      });
+    }
+    const spreadStep = chips.length > 1 ? 74 : 0;
+    const spawned: StampScoreFloater[] = chips.map((chip, idx) => ({
+      id: ++floaterIdRef.current,
+      label: chip.label,
+      points: chip.points,
+      tone: chip.tone,
+      offsetX: Math.round((idx - (chips.length - 1) / 2) * spreadStep),
+      delayMs: idx * 140,
+    }));
+    const spawnedIds = new Set(spawned.map((f) => f.id));
+    setScoreFloaters((prev) => [...prev, ...spawned]);
+    window.setTimeout(() => {
+      setScoreFloaters((prev) => prev.filter((f) => !spawnedIds.has(f.id)));
+    }, 1350 + spawned.length * 140);
+
     if (isFullPress) {
       audio.playFullPress();
       window.setTimeout(() => setShowProofSheet(true), 240);
@@ -351,17 +395,6 @@ export function LetterpressGame({
     setState((prev) => undoMove(prev));
     audio.playDetentTick();
   }, [audio]);
-
-  const handleCycleWord = useCallback(() => {
-    if (state.validWords.length === 0) return;
-    const currentKey = selectedCoords.map((pt) => `${pt.r},${pt.c}`).join("|");
-    const currentIdx = state.validWords.findIndex(
-      (vw) => vw.coords.map((pt) => `${pt.r},${pt.c}`).join("|") === currentKey,
-    );
-    const next = state.validWords[(currentIdx + 1) % state.validWords.length];
-    setSelectedCoords([...next.coords]);
-    audio.playDetentTick();
-  }, [state.validWords, selectedCoords, audio]);
 
   const handleFinishProofSheet = useCallback(() => {
     setSelectedCoords([]);
@@ -936,7 +969,6 @@ export function LetterpressGame({
               nudgeHint={replayActive ? replayHighlight : nudgeHint}
               replayAnimation={replayActive ? replayAnimation : null}
               isReplaying={replayActive}
-              showTrackNumerals={state.variant === "standard"}
               shakeLevel={shakeLevel}
               bursts={bursts}
               onTilePointerDown={handleTilePointerDown}
@@ -1079,10 +1111,11 @@ export function LetterpressGame({
               feedbackText={feedbackText}
               aiTip={aiTip}
               aiLoading={aiLoading}
+              scoreFloaters={scoreFloaters}
               onStamp={handleStamp}
               onClearSelection={() => setSelectedCoords([])}
               onUndo={handleUndo}
-              onCycleWord={handleCycleWord}
+              onOpenScoring={() => setShowScoring(true)}
               onFinishProofSheet={handleFinishProofSheet}
               onNudge={handleNudge}
               onRequestAiTip={() => void handleRequestAiTip()}
@@ -1092,55 +1125,18 @@ export function LetterpressGame({
           )}
         </div>
 
-        {/* Right Column on Desktop: Full-height Definitions (Standard) OR Open Dictionary Guide (Impossible) + Stamped Words */}
+        {/* Right Column on Desktop: Full-height Definitions (Standard) + Stamped Words & Shortcuts */}
         <aside
           aria-label="Puzzle definitions and press log"
           data-testid="desktop-side-panel"
           className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3"
         >
-          {state.variant === "standard" ? (
+          {state.variant === "standard" && (
             <InlineCluesPanel
               key={`${state.seed}:${state.variant}`}
               state={state}
               onExpandModal={() => setShowClues(true)}
             />
-          ) : (
-            <section
-              data-testid="impossible-scoring-card"
-              aria-label="Impossible mode scoring"
-              className="order-4 flex shrink-0 flex-col gap-1.5 rounded-xl border border-[#dfd3c2] bg-[#faf5ec] p-2.5 text-xs text-[#4a3e33] shadow-2xs lg:order-none lg:flex-1 lg:rounded-2xl lg:p-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold tracking-[0.14em] text-[#9e3b24] uppercase">
-                  Impossible · Open Dictionary
-                </span>
-                <span className="font-mono text-[10px] text-[#7c6d5f]">2–5 Letters</span>
-              </div>
-              <p className="text-[11px] leading-snug text-[#5e5145]">
-                No clues, no pre-stamped tiles. Stamp any 2–5 letter English word across or down to lock all 25 tiles.
-              </p>
-              <div className="grid grid-cols-4 gap-1 text-center font-mono text-[11px]">
-                <div className="rounded-lg border border-[#e3d7c6] bg-white py-1">
-                  <div className="font-bold text-[#231e1a]">50</div>
-                  <div className="text-[9px] text-[#7c6d5f]">2L</div>
-                </div>
-                <div className="rounded-lg border border-[#e3d7c6] bg-white py-1">
-                  <div className="font-bold text-[#231e1a]">100</div>
-                  <div className="text-[9px] text-[#7c6d5f]">3L</div>
-                </div>
-                <div className="rounded-lg border border-[#e3d7c6] bg-white py-1">
-                  <div className="font-bold text-[#231e1a]">200</div>
-                  <div className="text-[9px] text-[#7c6d5f]">4L</div>
-                </div>
-                <div className="rounded-lg border border-[#e3d7c6] bg-white py-1">
-                  <div className="font-bold text-[#9e3b24]">400</div>
-                  <div className="text-[9px] text-[#7c6d5f]">5L</div>
-                </div>
-              </div>
-              <p className="text-[10px] text-[#6d5f52]">
-                Cross-Stamp: +50 / +150 / +300 / +500 / +750 · Combo: +100 per back-to-back stamp · Par Bonus: 500 ± 100/slide
-              </p>
-            </section>
           )}
 
           <section
@@ -1172,7 +1168,7 @@ export function LetterpressGame({
               </div>
             ) : (
               <p className="text-xs text-[#7c6d5f]">
-                Drag any unlocked row or column to Skip-Wrap tiles, then click a glinting word to stamp.
+                Drag any unlocked row or column to Skip-Wrap tiles, then click glowing letters to stamp.
               </p>
             )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#ece2d2] pt-2 text-[11px] text-[#7c6d5f]">
@@ -1233,6 +1229,10 @@ export function LetterpressGame({
 
       {showClues && state.variant === "standard" && (
         <SolutionCluesModal state={state} onClose={() => setShowClues(false)} />
+      )}
+
+      {showScoring && (
+        <ScoringModal variant={state.variant} onClose={() => setShowScoring(false)} />
       )}
 
       {showTutorial && <VisualTutorialModal onClose={handleCloseTutorial} />}

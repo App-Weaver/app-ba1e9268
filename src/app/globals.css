@@ -292,6 +292,30 @@ body {
   animation: sheet-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Floating +x score chips rising out of the Stamp button */
+@keyframes score-float-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--fx, 0px), 8px, 0) scale(0.84);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(var(--fx, 0px), -14px, 0) scale(1.04);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(var(--fx, 0px), -48px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--fx, 0px), -68px, 0) scale(0.92);
+  }
+}
+
+.animate-score-float {
+  animation: score-float-up 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

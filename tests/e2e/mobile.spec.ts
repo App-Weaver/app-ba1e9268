@@ -209,11 +209,24 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
   test("supports Standard & Impossible mode tabs, Crossword Clues modal, and Post-Run Solution Replay", async ({
     page,
   }) => {
-    // 1. Standard mode shows Inline Definitions & Frame Track Numerals; Impossible hides them and has 0 rivets
+    // 1. Standard mode shows Inline Definitions & Nudge, with no border track numerals
     await page.goto("/?seed=test-fixed-board");
     await expect(page.getByTestId("variant-standard")).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByTestId("frame-track-numerals-top")).toBeVisible();
+    await expect(page.getByTestId("frame-track-numerals-top")).toHaveCount(0);
+    await expect(page.getByTestId("frame-track-numerals-left")).toHaveCount(0);
     await expect(page.getByTestId("nudge-button")).toBeVisible();
+    await expect(page.getByTestId("scoring-button")).toBeVisible();
+    await expect(page.getByTestId("stamp-word-button")).not.toContainText("glint");
+
+    // Scoring modal opens from the bottom Scoring button
+    await page.getByTestId("scoring-button").click();
+    const scoringModal = page.getByTestId("scoring-modal");
+    await expect(scoringModal).toBeVisible();
+    await expect(scoringModal).toContainText("Cross-Stamp Bonus");
+    await expect(scoringModal).toContainText("Combo Bonus");
+    await expect(scoringModal).toContainText("Full Press Par Bonus");
+    await page.getByTestId("scoring-close-button").click();
+    await expect(scoringModal).not.toBeVisible();
 
     // 2. Inline definitions panel is visible directly under the puzzle board with tabs and peek
     const boardBox = await page.getByTestId("letterpress-board").boundingBox();
@@ -242,10 +255,16 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
 
     // 3. Post-Run Solution Replay animates the generator's inverse slide sequence on the board
     await page.goto("/?seed=test-replay-ready");
-    // Slide row 4 right by 1 to form CRANE, then stamp to reach Proof Sheet
+    // Slide row 4 right by 1 to form CRANE, verify expanded pre-stamp bonus preview & clean Stamp button (no 5A)
     await dragFromTile(page, page.getByTestId("tile-4-1"), [{ dx: 70, dy: 0 }]);
+    await expect(page.getByTestId("stamp-word-button")).toContainText("glowing letters");
     await page.getByTestId("tile-4-0").click();
+    await expect(page.getByTestId("pre-stamp-bonus-preview")).toBeVisible();
+    await expect(page.getByTestId("pre-stamp-bonus-preview")).toContainText("Word +100");
+    await expect(page.getByTestId("stamp-word-button")).toContainText("Stamp CRANE");
+    await expect(page.getByTestId("stamp-word-button")).not.toContainText("5A");
     await page.getByTestId("stamp-word-button").click();
+    await expect(page.getByTestId("stamp-score-floater").first()).toBeVisible();
 
     await expect(page.getByTestId("proof-score-breakdown")).toBeVisible();
     await expect(page.getByTestId("replay-solution-button")).toBeVisible();
@@ -274,25 +293,27 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     });
     await page.goto("/");
 
-    // Standard Daily starts with 3-5 riveted anchors, shows clues, numerals, and Nudge (2)
+    // Standard Daily starts with 3-5 riveted anchors, shows clues and Nudge (2), no border numerals
     const stdRivets = await page.locator('[data-riveted="true"]').count();
     expect(stdRivets).toBeGreaterThanOrEqual(3);
     expect(stdRivets).toBeLessThanOrEqual(5);
     await expect(page.getByTestId("inline-clues-panel")).toBeVisible();
-    await expect(page.getByTestId("frame-track-numerals-top")).toBeVisible();
+    await expect(page.getByTestId("frame-track-numerals-top")).toHaveCount(0);
     await expect(page.getByTestId("nudge-button")).toContainText("Nudge (2)");
 
     // Use 1 nudge on Standard Daily so it has 1 nudge remaining
     await page.getByTestId("nudge-button").click();
     await expect(page.getByTestId("nudge-button")).toContainText("Nudge (1)");
 
-    // Switch to Impossible Daily -> 0 riveted tiles, clues/numerals/nudge hidden, Finish button shown
+    // Switch to Impossible Daily -> 0 riveted tiles, clues/scoring-card/nudge hidden, Scoring & Finish shown
     await page.getByTestId("variant-impossible").click();
     await expect(page.getByTestId("variant-impossible")).toHaveAttribute("aria-selected", "true");
     expect(await page.locator('[data-riveted="true"]').count()).toBe(0);
     await expect(page.getByTestId("inline-clues-panel")).toHaveCount(0);
+    await expect(page.getByTestId("impossible-scoring-card")).toHaveCount(0);
     await expect(page.getByTestId("frame-track-numerals-top")).toHaveCount(0);
     await expect(page.getByTestId("nudge-button")).toHaveCount(0);
+    await expect(page.getByTestId("scoring-button")).toBeVisible();
     await expect(page.getByTestId("finish-proof-sheet")).toBeVisible();
 
     // Switch back to Standard Daily -> autosaved state (Nudge (1)) is intact!
