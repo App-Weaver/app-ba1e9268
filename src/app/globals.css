@@ -292,27 +292,45 @@ body {
   animation: sheet-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Floating +x score text rising out of the Stamp button in one fluid motion */
-@keyframes score-float-up {
+/* +x score stamping down onto the top pts total in one fluid motion */
+@keyframes score-stamp-down {
   0% {
     opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.92);
+    transform: translate3d(0, -18px, 0) scale(1.42);
   }
-  15% {
+  26% {
     opacity: 1;
+    transform: translate3d(0, 0px, 0) scale(1);
   }
-  78% {
+  72% {
     opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -84px, 0) scale(1.06);
+    transform: translate3d(0, 4px, 0) scale(0.92);
   }
 }
 
-.animate-score-float {
-  animation: score-float-up 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.animate-score-stamp-down {
+  animation: score-stamp-down 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
+}
+
+@keyframes score-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-score-bump {
+  animation: score-bump 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

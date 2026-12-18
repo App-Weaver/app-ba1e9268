@@ -44,8 +44,15 @@ import type { BurstEvent } from "./ParticleBurst";
 import { ProofSheetModal } from "./ProofSheetModal";
 import { ScoringModal } from "./ScoringModal";
 import { SolutionCluesModal } from "./SolutionCluesModal";
-import { StampBar, type StampScoreFloater } from "./StampBar";
+import { StampBar } from "./StampBar";
 import { VisualTutorialModal } from "./VisualTutorialModal";
+
+interface StampScoreFloater {
+  readonly id: number;
+  readonly label: string;
+  readonly points: number;
+  readonly tone: "word" | "cross" | "combo" | "par";
+}
 
 const TUTORIAL_SEEN_KEY = "letterpress_lock_tutorial_seen_v1";
 const INSTALL_PROMPT_SEEN_KEY = "letterpress_lock_install_prompt_seen_v1";
@@ -108,6 +115,10 @@ export function LetterpressGame({
   const [bursts, setBursts] = useState<BurstEvent[]>([]);
   const [scoreFloaterQueue, setScoreFloaterQueue] = useState<StampScoreFloater[]>([]);
   const activeScoreFloater = scoreFloaterQueue[0] ?? null;
+  const queuedTailPoints = scoreFloaterQueue
+    .slice(1)
+    .reduce((sum, item) => sum + item.points, 0);
+  const displayedScore = Math.max(0, state.score - queuedTailPoints);
 
   const burstIdRef = useRef(0);
   const floaterIdRef = useRef(0);
@@ -953,9 +964,41 @@ export function LetterpressGame({
               <span className="hidden rounded-md bg-[#ebe2d5] px-2 py-0.5 text-[11px] font-semibold text-[#5e5145] lg:inline">
                 {currentTier.title}
               </span>
-              <span className="font-mono font-bold text-[#231e1a]" title={currentTier.title}>
-                {state.score}
+              <span
+                data-testid="score-total"
+                className="relative inline-flex items-baseline font-mono font-bold text-[#231e1a]"
+                title={currentTier.title}
+              >
+                <span
+                  key={activeScoreFloater ? `score-${activeScoreFloater.id}` : "score-idle"}
+                  className={activeScoreFloater ? "animate-score-bump inline-block" : "inline-block"}
+                >
+                  {displayedScore}
+                </span>
                 <span className="ml-0.5 text-[10px] font-semibold text-[#7c6d5f] lg:text-xs">pts</span>
+                {activeScoreFloater && (
+                  <span
+                    key={activeScoreFloater.id}
+                    aria-hidden="true"
+                    data-testid="stamp-score-floater"
+                    className={`animate-score-stamp-down pointer-events-none absolute right-0 top-1/2 z-30 -translate-y-1/2 inline-flex items-baseline gap-1 whitespace-nowrap font-extrabold tracking-tight ${
+                      activeScoreFloater.tone === "cross"
+                        ? "text-[#d98a16]"
+                        : activeScoreFloater.tone === "combo"
+                          ? "text-[#b8371c]"
+                          : activeScoreFloater.tone === "par"
+                            ? "text-[#1f7a52]"
+                            : "text-[#9e3b24]"
+                    }`}
+                  >
+                    <span className="font-mono text-xl leading-none sm:text-2xl">
+                      +{activeScoreFloater.points}
+                    </span>
+                    <span className="text-xs leading-none uppercase tracking-wide sm:text-sm">
+                      {activeScoreFloater.label}
+                    </span>
+                  </span>
+                )}
               </span>
             </div>
           </section>
@@ -1114,7 +1157,6 @@ export function LetterpressGame({
               feedbackText={feedbackText}
               aiTip={aiTip}
               aiLoading={aiLoading}
-              activeScoreFloater={activeScoreFloater}
               onStamp={handleStamp}
               onClearSelection={() => setSelectedCoords([])}
               onUndo={handleUndo}
@@ -1140,6 +1182,47 @@ export function LetterpressGame({
               state={state}
               onExpandModal={() => setShowClues(true)}
             />
+          )}
+
+          {state.variant === "impossible" && (
+            <section
+              aria-label="Stamped words"
+              data-testid="impossible-stamped-words"
+              className="order-4 my-1 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#dfd3c2] bg-[#faf5ec] shadow-2xs lg:hidden"
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e8dece] px-2.5 py-1.5">
+                <span className="text-[11px] font-bold tracking-wider text-[#231e1a] uppercase">
+                  Stamped Words ({state.stampedWords.length})
+                </span>
+                <span className="font-mono text-[10px] text-[#7c6d5f]">
+                  {state.totalIntersections} cross-lock{state.totalIntersections === 1 ? "" : "s"}
+                </span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+                {state.stampedWords.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {state.stampedWords.map((sw, idx) => (
+                      <span
+                        key={`${sw.word}-${idx}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#e3d7c6] bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#231e1a]"
+                      >
+                        <span>{sw.word}</span>
+                        {sw.perpendicularCrossCount > 0 && (
+                          <span className="rounded bg-[#d49a3a]/25 px-1 text-[10px] text-[#7d5111]">
+                            {sw.perpendicularCrossCount}×
+                          </span>
+                        )}
+                        <span className="text-[10px] font-normal text-[#7c6d5f]">+{sw.points}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs leading-relaxed text-[#7c6d5f]">
+                    Slide rows or columns to form 3–5 letter words, then tap glowing letters to stamp.
+                  </p>
+                )}
+              </div>
+            </section>
           )}
 
           <section

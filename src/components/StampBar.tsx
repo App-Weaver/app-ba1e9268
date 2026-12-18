@@ -4,13 +4,6 @@ import { useState } from "react";
 import { Calculator, Flag, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2 } from "lucide-react";
 import type { GameStatus, GameVariant, ValidWord } from "@/engine/types";
 
-export interface StampScoreFloater {
-  readonly id: number;
-  readonly label: string;
-  readonly points: number;
-  readonly tone: "word" | "cross" | "combo" | "par";
-}
-
 interface StampBarProps {
   status: GameStatus;
   variant: GameVariant;
@@ -26,7 +19,6 @@ interface StampBarProps {
   feedbackText: string | null;
   aiTip: string | null;
   aiLoading: boolean;
-  activeScoreFloater: StampScoreFloater | null;
   onStamp: () => void;
   onClearSelection: () => void;
   onUndo: () => void;
@@ -53,7 +45,6 @@ export function StampBar({
   feedbackText,
   aiTip,
   aiLoading,
-  activeScoreFloater,
   onStamp,
   onClearSelection,
   onUndo,
@@ -106,35 +97,6 @@ export function StampBar({
         </div>
       )}
 
-      {/* Expanded pre-stamp bonus breakdown so players clearly see word + bonuses before stamping */}
-      {!confirmingFinish && !isComplete && selectedWord && (
-        <div
-          data-testid="pre-stamp-bonus-preview"
-          className="animate-notice-in flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[#d49a3a]/50 bg-[#faf5ec] px-3 py-1.5 text-[11px] text-[#3a3027] shadow-2xs"
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-md border border-[#dfd3c2] bg-white px-1.5 py-0.5 font-semibold text-[#231e1a]">
-              Word <span className="font-mono">+{selectedWord.basePoints}</span>
-            </span>
-            {selectedWord.crossStampBonus > 0 && (
-              <span className="rounded-md bg-[#d49a3a]/25 px-1.5 py-0.5 font-bold text-[#7a4f0a]">
-                Cross-Stamp ({selectedWord.perpendicularCrossCount}×){" "}
-                <span className="font-mono">+{selectedWord.crossStampBonus}</span>
-              </span>
-            )}
-            {selectedWord.comboBonus > 0 && (
-              <span className="rounded-md bg-[#9e3b24]/15 px-1.5 py-0.5 font-bold text-[#9e3b24]">
-                Combo ({stampCombo + 1} in a row){" "}
-                <span className="font-mono">+{selectedWord.comboBonus}</span>
-              </span>
-            )}
-          </div>
-          <span className="font-mono text-xs font-extrabold text-[#9e3b24]">
-            Total +{selectedWord.totalPoints}
-          </span>
-        </div>
-      )}
-
       {/* Compact inline feedback or AI tip banner */}
       {!confirmingFinish && !selectedWord && (feedbackText || aiTip) && (
         <div
@@ -145,35 +107,8 @@ export function StampBar({
         </div>
       )}
 
-      {/* Primary Stamp / Final-Stamp row with sequential +x score floater */}
+      {/* Primary Stamp / Final-Stamp row */}
       <div className="relative flex items-center gap-1.5">
-        {activeScoreFloater && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-full z-30 mb-1 flex justify-center"
-          >
-            <span
-              key={activeScoreFloater.id}
-              data-testid="stamp-score-floater"
-              className={`animate-score-float inline-flex items-baseline gap-1.5 whitespace-nowrap font-extrabold tracking-tight ${
-                activeScoreFloater.tone === "cross"
-                  ? "text-[#d98a16]"
-                  : activeScoreFloater.tone === "combo"
-                    ? "text-[#b8371c]"
-                    : activeScoreFloater.tone === "par"
-                      ? "text-[#1f7a52]"
-                      : "text-[#9e3b24]"
-              }`}
-            >
-              <span className="font-mono text-2xl leading-none sm:text-3xl">
-                +{activeScoreFloater.points}
-              </span>
-              <span className="text-sm leading-none uppercase tracking-wide sm:text-base">
-                {activeScoreFloater.label}
-              </span>
-            </span>
-          </div>
-        )}
         {isComplete ? (
           <>
             <button
@@ -200,7 +135,7 @@ export function StampBar({
               data-testid="stamp-word-button"
               onClick={onStamp}
               disabled={!selectedWord}
-              className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 text-sm font-bold shadow-sm transition active:scale-[0.98] ${
+              className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-1.5 text-sm font-bold shadow-sm transition active:scale-[0.98] ${
                 selectedWord
                   ? "bg-[#9e3b24] text-white hover:bg-[#87311d]"
                   : "border border-[#d6c9b8] bg-[#ebe2d5] text-[#7c6d5f]"
@@ -208,10 +143,28 @@ export function StampBar({
             >
               <Stamp className="h-4 w-4 shrink-0" />
               {selectedWord ? (
-                <span className="flex items-center gap-1.5 truncate">
-                  <span>Stamp {selectedWord.word}</span>
-                  <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-xs font-extrabold text-white">
-                    +{selectedWord.totalPoints}
+                <span className="flex min-w-0 flex-col items-center leading-tight">
+                  <span className="flex items-center gap-1.5">
+                    <span>Stamp {selectedWord.word}</span>
+                    <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-xs font-extrabold text-white">
+                      +{selectedWord.totalPoints}
+                    </span>
+                  </span>
+                  <span
+                    data-testid="stamp-button-bonuses"
+                    className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 font-mono text-[10px] font-semibold text-white/90"
+                  >
+                    <span>Word +{selectedWord.basePoints}</span>
+                    {selectedWord.crossStampBonus > 0 && (
+                      <span>
+                        · Cross ({selectedWord.perpendicularCrossCount}×) +{selectedWord.crossStampBonus}
+                      </span>
+                    )}
+                    {selectedWord.comboBonus > 0 && (
+                      <span>
+                        · Combo ({stampCombo + 1}×) +{selectedWord.comboBonus}
+                      </span>
+                    )}
                   </span>
                 </span>
               ) : selectedLetters.length > 0 ? (

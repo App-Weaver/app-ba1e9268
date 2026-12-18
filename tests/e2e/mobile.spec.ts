@@ -259,12 +259,12 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await dragFromTile(page, page.getByTestId("tile-4-1"), [{ dx: 70, dy: 0 }]);
     await expect(page.getByTestId("stamp-word-button")).toContainText("glowing letters");
     await page.getByTestId("tile-4-0").click();
-    await expect(page.getByTestId("pre-stamp-bonus-preview")).toBeVisible();
-    await expect(page.getByTestId("pre-stamp-bonus-preview")).toContainText("Word +100");
+    await expect(page.getByTestId("pre-stamp-bonus-preview")).toHaveCount(0);
     await expect(page.getByTestId("stamp-word-button")).toContainText("Stamp CRANE");
+    await expect(page.getByTestId("stamp-word-button")).toContainText("Word +100");
     await expect(page.getByTestId("stamp-word-button")).not.toContainText("5A");
     await page.getByTestId("stamp-word-button").click();
-    const floater = page.getByTestId("stamp-score-floater");
+    const floater = page.getByTestId("score-total").getByTestId("stamp-score-floater");
     await expect(floater).toHaveCount(1);
     await expect(floater).toBeVisible();
     const floaterStyles = await floater.evaluate((el) => {
@@ -325,6 +325,7 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await expect(page.getByTestId("variant-impossible")).toHaveAttribute("aria-selected", "true");
     expect(await page.locator('[data-riveted="true"]').count()).toBe(0);
     await expect(page.getByTestId("inline-clues-panel")).toHaveCount(0);
+    await expect(page.getByTestId("impossible-stamped-words")).toBeVisible();
     await expect(page.getByTestId("impossible-scoring-card")).toHaveCount(0);
     await expect(page.getByTestId("frame-track-numerals-top")).toHaveCount(0);
     await expect(page.getByTestId("nudge-button")).toHaveCount(0);
