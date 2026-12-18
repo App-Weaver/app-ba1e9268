@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, Flag, Lightbulb, Printer, RefreshCw, Sparkles, Stamp, Undo2, X } from "lucide-react";
+import { Calculator, Flag, Lightbulb, Printer, RefreshCw, Stamp, Undo2, X } from "lucide-react";
 import type { GameStatus, GameVariant, ValidWord } from "@/engine/types";
 
 interface StampBarProps {
@@ -17,8 +17,6 @@ interface StampBarProps {
   canUndo: boolean;
   nudgeMessage: string | null;
   feedbackText: string | null;
-  aiTip: string | null;
-  aiLoading: boolean;
   onStamp: () => void;
   onClearSelection: () => void;
   onUndo: () => void;
@@ -26,7 +24,6 @@ interface StampBarProps {
   onFinishProofSheet: () => void;
   onNudge: () => void;
   onDismissNudge: () => void;
-  onRequestAiTip: () => void;
   onNewPractice: () => void;
   onOpenProofSheet: () => void;
 }
@@ -44,8 +41,6 @@ export function StampBar({
   canUndo,
   nudgeMessage,
   feedbackText,
-  aiTip,
-  aiLoading,
   onStamp,
   onClearSelection,
   onUndo,
@@ -53,7 +48,6 @@ export function StampBar({
   onFinishProofSheet,
   onNudge,
   onDismissNudge,
-  onRequestAiTip,
   onNewPractice,
   onOpenProofSheet,
 }: StampBarProps) {
@@ -122,13 +116,13 @@ export function StampBar({
         </div>
       )}
 
-      {/* Compact inline feedback or AI tip banner */}
-      {!confirmingFinish && !nudgeMessage && !selectedWord && (feedbackText || aiTip) && (
+      {/* Compact inline feedback banner */}
+      {!confirmingFinish && !nudgeMessage && !selectedWord && feedbackText && (
         <div
           role="status"
           className="animate-notice-in flex items-center justify-between gap-2 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 py-1 text-xs text-[#4a3e33]"
         >
-          <span className="line-clamp-2">{feedbackText ?? aiTip}</span>
+          <span className="line-clamp-2">{feedbackText}</span>
         </div>
       )}
 
@@ -240,7 +234,7 @@ export function StampBar({
       </div>
 
       {/* Bottom one-thumb action controls (>= 44px height) */}
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5">
         <button
           type="button"
           data-testid="undo-button"
@@ -286,16 +280,6 @@ export function StampBar({
             <span>Nudge</span>
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={onRequestAiTip}
-          disabled={aiLoading || isComplete}
-          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-[#9e3b24]" />
-          <span>{aiLoading ? "…" : "AI Tip"}</span>
-        </button>
       </div>
     </section>
   );

@@ -130,6 +130,19 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await page.getByTestId("stamp-word-button").click();
 
     await expect(page.getByTestId("proof-medal")).toContainText("Gold Stamp");
+    await expect(page.getByRole("button", { name: "AI Review" })).toHaveCount(0);
+    const medalBox = await page.getByTestId("proof-medal").boundingBox();
+    const closeBox = await page.getByRole("button", { name: "Close Proof Sheet" }).boundingBox();
+    expect(medalBox).not.toBeNull();
+    expect(closeBox).not.toBeNull();
+    if (medalBox && closeBox) {
+      const overlaps =
+        medalBox.x < closeBox.x + closeBox.width &&
+        medalBox.x + medalBox.width > closeBox.x &&
+        medalBox.y < closeBox.y + closeBox.height &&
+        medalBox.y + medalBox.height > closeBox.y;
+      expect(overlaps).toBe(false);
+    }
     const preview = page.getByTestId("share-preview");
     await expect(preview).toBeVisible();
 
@@ -555,5 +568,10 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await page.goto("/leaderboard");
     await expect(page.getByTestId("leaderboard-list")).toContainText("AutoPressman");
     await expect(page.getByTestId("leaderboard-list")).toContainText("2026-12-02");
+
+    // Returning from leaderboard to the completed puzzle must NOT reopen the Proof Sheet modal
+    await page.goto("/?archive=2026-12-02");
+    await expect(page.getByTestId("tile-0-0")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Proof Sheet Summary" })).toHaveCount(0);
   });
 });

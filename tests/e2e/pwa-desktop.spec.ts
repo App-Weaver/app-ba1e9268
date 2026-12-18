@@ -73,16 +73,21 @@ test.describe("Letterpress Lock PWA & Desktop View", () => {
   }) => {
     await page.goto("/?seed=test-fixed-board");
 
-    // No install button in header; Settings link is present
+    // No install button in header and no AI Tip button; Settings link is present
     await expect(page.getByTestId("pwa-install-button")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "AI Tip" })).toHaveCount(0);
     await page.getByTestId("settings-link").click();
     await expect(page).toHaveURL(/\/settings$/);
 
-    // Settings has Sign in, Install section, and Color Theme picker
+    // Settings has Sign in, Install section, and Color Theme picker (updates PWA meta theme-color)
     await expect(page.getByTestId("settings-signin-link")).toBeVisible();
     await expect(page.getByTestId("settings-install-button")).toBeVisible();
     await page.getByTestId("theme-option-midnight").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight");
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+      "content",
+      "#171412",
+    );
 
     // Theme persists across navigation & /ledger redirects into combined /stats
     await page.goto("/ledger");

@@ -113,8 +113,6 @@ export function LetterpressGame({
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
   const [nudgeHint, setNudgeHint] = useState<NudgeHint | null>(null);
   const [nudgeMessage, setNudgeMessage] = useState<string | null>(null);
-  const [aiTip, setAiTip] = useState<string | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
   const [shakeLevel, setShakeLevel] = useState<"none" | "sm" | "lg">("none");
   const [recentlyStampedKeys, setRecentlyStampedKeys] = useState<Set<string>>(() => new Set());
   const [bursts, setBursts] = useState<BurstEvent[]>([]);
@@ -230,9 +228,6 @@ export function LetterpressGame({
       hasHydratedRef.current = true;
       if (saved) {
         setState(saved);
-        if (saved.status === "full_press" || saved.status === "proof_sheet") {
-          setShowProofSheet(true);
-        }
       }
       // Show visual tutorial once for brand-new players (never block deterministic test-* seeds)
       if (!resolvedSeed.startsWith("test-")) {
@@ -358,7 +353,6 @@ export function LetterpressGame({
     (axis: Axis, index: number, delta: number) => {
       setSelectedCoords([]);
       setNudgeHint(null);
-      setAiTip(null);
       setState((prev) => {
         const res = applySlide(prev, axis, index, delta);
         if (!res.moved) return prev;
@@ -418,7 +412,6 @@ export function LetterpressGame({
     setState(res.state);
     setSelectedCoords([]);
     setNudgeHint(null);
-    setAiTip(null);
 
     const isFullPress = res.state.status === "full_press";
     triggerStampJuice(res.record.coords, res.record.multiplier, isFullPress);
@@ -470,7 +463,6 @@ export function LetterpressGame({
   const handleUndo = useCallback(() => {
     setSelectedCoords([]);
     setNudgeHint(null);
-    setAiTip(null);
     setShowProofSheet(false);
     setState((prev) => undoMove(prev));
     audio.playDetentTick();
@@ -521,7 +513,6 @@ export function LetterpressGame({
     setShowNudgeConfirm(false);
     if (state.variant !== "standard") return;
     if (state.status !== "playing" && state.status !== "final_stamp") return;
-    setAiTip(null);
 
     const applyNudgePenaltyAnimation = () => {
       setScoreFloaterQueue((prev) => [
@@ -597,7 +588,6 @@ export function LetterpressGame({
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
-      setAiTip(null);
       setFeedbackText(null);
       setShowProofSheet(false);
       if (replayCommitTimerRef.current !== null) {
@@ -762,7 +752,6 @@ export function LetterpressGame({
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
-      setAiTip(null);
       setFeedbackText(null);
       setShowProofSheet(false);
       setShowArchive(false);
@@ -783,7 +772,6 @@ export function LetterpressGame({
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
-      setAiTip(null);
       setFeedbackText(null);
       setShowProofSheet(false);
       setShowClues(false);
@@ -832,40 +820,6 @@ export function LetterpressGame({
     },
     [startPracticeBoard, loadDailyByDate, state.mode, state.variant],
   );
-
-  const handleRequestAiTip = useCallback(async () => {
-    setAiLoading(true);
-    setFeedbackText(null);
-    try {
-      const res = await fetch("/api/ai/review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: "hint",
-          seed: state.seed,
-          lockedTiles: countLockedTiles(state.grid),
-          slidesRemaining: state.slidesRemaining,
-          score: state.score,
-          intersections: state.totalIntersections,
-          stampedWords: state.stampedWords.map((w) => w.word),
-          openValidWordsCount: state.validWords.length,
-        }),
-      });
-      const data = (await res.json().catch(() => null)) as
-        | { ok: true; output: string }
-        | { ok: false; message: string }
-        | null;
-      if (data?.ok) {
-        setAiTip(data.output);
-      } else {
-        setAiTip(data?.message ?? "AI tips are unavailable right now.");
-      }
-    } catch {
-      setAiTip("Could not reach the AI compositor advisor.");
-    } finally {
-      setAiLoading(false);
-    }
-  }, [state]);
 
   const {
     boardRef,
@@ -1303,8 +1257,6 @@ export function LetterpressGame({
               canUndo={state.history.length > 0}
               nudgeMessage={nudgeMessage}
               feedbackText={feedbackText}
-              aiTip={aiTip}
-              aiLoading={aiLoading}
               onStamp={handleStamp}
               onClearSelection={() => setSelectedCoords([])}
               onUndo={handleUndo}
@@ -1312,7 +1264,6 @@ export function LetterpressGame({
               onFinishProofSheet={handleFinishProofSheet}
               onNudge={handleNudge}
               onDismissNudge={handleDismissNudge}
-              onRequestAiTip={() => void handleRequestAiTip()}
               onNewPractice={() => startPracticeBoard(state.variant, true)}
               onOpenProofSheet={() => setShowProofSheet(true)}
             />

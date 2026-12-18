@@ -643,24 +643,30 @@ describe("Deterministic Daily Board Generator", () => {
     const journeyman = generateBoard("preset-seed-1", { difficulty: "journeyman" });
     const master = generateBoard("preset-seed-1", { difficulty: "master" });
 
-    // Apprentice: 5 Riveted anchors, 4 scramble moves, Par 18
+    // Apprentice: 5 Riveted anchors, 4 scramble moves, Par = 3x optimal slides (12)
     expect(apprentice.grid.flat().filter((t) => t.riveted).length).toBe(5);
     expect(apprentice.scrambleMoves.length).toBe(4);
-    expect(apprentice.parSlides).toBe(18);
+    expect(apprentice.parSlides).toBe(apprentice.inverseMoves.length * 3);
 
-    // Journeyman: 3-5 Riveted anchors, 5-7 scramble moves, Par 15
+    // Journeyman: 3-5 Riveted anchors, 5-7 scramble moves, Par = 3x optimal slides (15-21)
     const jRivets = journeyman.grid.flat().filter((t) => t.riveted).length;
     expect(jRivets).toBeGreaterThanOrEqual(3);
     expect(jRivets).toBeLessThanOrEqual(5);
     expect(journeyman.scrambleMoves.length).toBeGreaterThanOrEqual(5);
     expect(journeyman.scrambleMoves.length).toBeLessThanOrEqual(7);
-    expect(journeyman.parSlides).toBe(15);
+    expect(journeyman.parSlides).toBe(journeyman.inverseMoves.length * 3);
 
-    // Master: 0 Riveted anchors (un-riveted), 8-10 scramble moves, Par 12
+    // Master: 0 Riveted anchors (un-riveted), 8-10 scramble moves, Par = 3x optimal slides (24-30)
     expect(master.grid.flat().filter((t) => t.riveted).length).toBe(0);
     expect(master.scrambleMoves.length).toBeGreaterThanOrEqual(8);
     expect(master.scrambleMoves.length).toBeLessThanOrEqual(10);
-    expect(master.parSlides).toBe(12);
+    expect(master.parSlides).toBe(master.inverseMoves.length * 3);
+
+    // Different puzzles can have different Par values (3x their optimal slides)
+    const seenPars = new Set(
+      Array.from({ length: 12 }, (_, i) => generateBoard(`par-check-${i}`).parSlides),
+    );
+    expect(seenPars.size).toBeGreaterThan(1);
   });
 
   it("provides crossword-style definitions for every intended solution word", () => {
@@ -677,7 +683,8 @@ describe("Deterministic Daily Board Generator", () => {
   it("starts Impossible mode with 0 pre-stamped tiles and Standard mode with Journeyman anchors", () => {
     const std = generateBoard("2026-12-18", { variant: "standard" });
     const imp = generateBoard("2026-12-18", { variant: "impossible" });
-    expect(std.parSlides).toBe(imp.parSlides);
+    expect(std.parSlides).toBe(std.inverseMoves.length * 3);
+    expect(imp.parSlides).toBe(imp.inverseMoves.length * 3);
     expect(std.solutionGrid).toEqual(imp.solutionGrid);
     const stdRivets = std.grid.flat().filter((t) => t.riveted).length;
     expect(stdRivets).toBeGreaterThanOrEqual(3);

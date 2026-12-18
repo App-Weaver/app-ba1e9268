@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Award, BookText, Check, Copy, Play, RefreshCw, Sparkles, Trophy, X } from "lucide-react";
+import { Award, BookText, Check, Copy, Play, RefreshCw, Trophy, X } from "lucide-react";
 import {
   computeGolfMedal,
   countLockedTiles,
@@ -36,8 +36,6 @@ export function ProofSheetModal({
   onPlayAgain,
 }: ProofSheetModalProps) {
   const [copied, setCopied] = useState(false);
-  const [critique, setCritique] = useState<string | null>(null);
-  const [critiqueLoading, setCritiqueLoading] = useState(false);
   const [playerName, setPlayerName] = useState(
     () => loadSavedPlayerName() || defaultPlayerName || "",
   );
@@ -76,38 +74,6 @@ export function ProofSheetModal({
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
-    }
-  }
-
-  async function handleCritique() {
-    setCritiqueLoading(true);
-    try {
-      const res = await fetch("/api/ai/review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: "critique",
-          seed: state.seed,
-          lockedTiles: lockedCount,
-          slidesRemaining: state.slidesRemaining,
-          score: state.score,
-          intersections: state.totalIntersections,
-          stampedWords: state.stampedWords.map((w) => w.word),
-        }),
-      });
-      const data = (await res.json().catch(() => null)) as
-        | { ok: true; output: string }
-        | { ok: false; message: string }
-        | null;
-      if (data?.ok) {
-        setCritique(data.output);
-      } else {
-        setCritique(data?.message ?? "AI critique is currently unavailable.");
-      }
-    } catch {
-      setCritique("Could not reach the AI printshop reviewer.");
-    } finally {
-      setCritiqueLoading(false);
     }
   }
 
@@ -180,7 +146,7 @@ export function ProofSheetModal({
           <X className="h-4 w-4" />
         </button>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 pr-10">
           <p className="text-[11px] font-bold tracking-[0.18em] text-[#9e3b24] uppercase">
             {isFullPress ? "Full Press Edition" : "Proof Sheet"}
           </p>
@@ -196,7 +162,7 @@ export function ProofSheetModal({
             </span>
           )}
         </div>
-        <h2 className="mt-0.5 font-serif text-2xl font-bold tracking-tight">
+        <h2 className="mt-0.5 pr-10 font-serif text-2xl font-bold tracking-tight">
           {lockedCount}/25 Tiles Locked
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-[#5e5145]">{diagnosticNote}</p>
@@ -292,15 +258,6 @@ export function ProofSheetModal({
               {copied ? <Check className="h-4 w-4 text-[#d49a3a]" /> : <Copy className="h-4 w-4" />}
               <span>{copied ? "Copied!" : "Copy Proof"}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => void handleCritique()}
-              disabled={critiqueLoading}
-              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-3 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-[0.98] disabled:opacity-50"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[#9e3b24]" />
-              <span>{critiqueLoading ? "Reviewing…" : "AI Review"}</span>
-            </button>
           </div>
         </div>
 
@@ -330,12 +287,6 @@ export function ProofSheetModal({
             </button>
           )}
         </div>
-
-        {critique && (
-          <p className="mt-2.5 rounded-xl border border-[#dfd3c2] bg-white/80 p-2.5 text-xs leading-relaxed text-[#3d352e]">
-            {critique}
-          </p>
-        )}
 
         {/* Post to Public Leaderboard (name only, no login required) */}
         <form

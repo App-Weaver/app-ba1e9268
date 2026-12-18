@@ -5,7 +5,6 @@ import { createPrng, randomInt, shuffleDeterministic } from "./prng";
 import { skipWrapGrid } from "./skipWrap";
 import {
   BOARD_SIZE,
-  DEFAULT_PAR_SLIDES,
   DIFFICULTY_PRESETS,
   type Axis,
   type GameVariant,
@@ -248,10 +247,8 @@ export function generateBoard(
   const difficulty: PracticeDifficulty =
     typeof options === "object" && options?.difficulty ? options.difficulty : "journeyman";
   const preset = DIFFICULTY_PRESETS[difficulty];
-  const parSlides =
-    typeof options === "number"
-      ? options
-      : (options?.parSlides ?? preset.parSlides ?? DEFAULT_PAR_SLIDES);
+  const explicitParSlides =
+    typeof options === "number" ? options : options?.parSlides;
 
   const rng = createPrng(seed);
   const solutionGrid = constructSolutionGrid(rng);
@@ -295,6 +292,8 @@ export function generateBoard(
   const inverseMoves: SlideMove[] = [...scrambleMoves]
     .reverse()
     .map((m) => ({ axis: m.axis, index: m.index, delta: -m.delta }));
+
+  const parSlides = explicitParSlides ?? Math.max(1, inverseMoves.length * 3);
 
   return {
     seed,

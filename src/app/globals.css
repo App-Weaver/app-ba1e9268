@@ -41,24 +41,38 @@ body {
 }
 
 :root[data-theme="midnight"] .bg-\[\#faf5ec\],
+:root[data-theme="midnight"] .bg-\[\#f3eadc\],
 :root[data-theme="midnight"] .bg-\[\#f3eadc\]\/80,
 :root[data-theme="midnight"] .bg-\[\#efe6d8\],
 :root[data-theme="midnight"] .bg-\[\#f1e8da\],
-:root[data-theme="midnight"] .bg-\[\#ebe2d5\] {
+:root[data-theme="midnight"] .bg-\[\#ebe2d5\],
+:root[data-theme="midnight"] .bg-\[\#fcf9f4\],
+:root[data-theme="midnight"] .bg-\[\#f8f1e6\],
+:root[data-theme="midnight"] .bg-\[\#f4ede2\],
+:root[data-theme="midnight"] .bg-\[\#fdf6e7\] {
   background-color: #241f1b !important;
   color: #f2eadf;
 }
 
 :root[data-theme="midnight"] .bg-white,
+:root[data-theme="midnight"] .bg-white\/95,
+:root[data-theme="midnight"] .bg-white\/90,
 :root[data-theme="midnight"] .bg-white\/80,
+:root[data-theme="midnight"] .bg-white\/75,
 :root[data-theme="midnight"] .bg-white\/70 {
   background-color: #2e2823 !important;
   color: #f2eadf;
 }
 
+:root[data-theme="midnight"] .bg-\[\#dcd0be\] {
+  background-color: #3d352e !important;
+}
+
 :root[data-theme="midnight"] .border-\[\#dfd3c2\],
 :root[data-theme="midnight"] .border-\[\#d6c9b8\],
+:root[data-theme="midnight"] .border-\[\#cbbca8\],
 :root[data-theme="midnight"] .border-\[\#e3d7c6\],
+:root[data-theme="midnight"] .border-\[\#e7dccb\],
 :root[data-theme="midnight"] .border-\[\#e8dece\],
 :root[data-theme="midnight"] .border-\[\#ece2d2\],
 :root[data-theme="midnight"] .divide-\[\#ede4d6\] > :not([hidden]) ~ :not([hidden]) {
@@ -68,6 +82,7 @@ body {
 :root[data-theme="midnight"] .text-\[\#231e1a\],
 :root[data-theme="midnight"] .text-\[\#241e19\],
 :root[data-theme="midnight"] .text-\[\#2c2520\],
+:root[data-theme="midnight"] .text-\[\#3a2c1c\],
 :root[data-theme="midnight"] .text-\[\#3a3027\],
 :root[data-theme="midnight"] .text-\[\#3d352e\],
 :root[data-theme="midnight"] .text-\[\#4a3e33\] {
