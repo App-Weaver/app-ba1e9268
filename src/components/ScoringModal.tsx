@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, Calculator, Flame, Grid2x2Check, Trophy, X } from "lucide-react";
+import { Award, Calculator, Flame, Grid2x2Check, MinusCircle, Trophy, X } from "lucide-react";
 import { CROSS_STAMP_BONUSES, type GameVariant } from "@/engine/types";
 
 interface ScoringModalProps {
@@ -21,147 +21,145 @@ export function ScoringModal({ variant, onClose }: ScoringModalProps) {
       onClick={onClose}
     >
       <div
-        className="animate-sheet-in flex max-h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#d6c9b8] bg-[#faf5ec] shadow-2xl"
+        className="animate-sheet-in flex max-h-[86dvh] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-[#d6c9b8] bg-[#faf5ec] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#e3d7c6] px-4 py-3">
           <div className="flex items-center gap-2">
             <Calculator className="h-4 w-4 text-[#9e3b24]" />
-            <div>
-              <h2 className="text-sm font-extrabold tracking-tight text-[#231e1a]">
-                How Scoring Works
-              </h2>
-              <p className="text-[11px] text-[#6d5f52]">
-                Currently playing:{" "}
-                <span className="font-bold text-[#9e3b24]">
-                  {isImpossible ? "Impossible · Open Dictionary" : "Standard · Clues"}
-                </span>
-              </p>
-            </div>
+            <h2 className="text-sm font-extrabold tracking-tight text-[#231e1a]">Scoring</h2>
+            <span className="rounded-full border border-[#d6c9b8] bg-[#efe6d8] px-2 py-0.5 text-[10px] font-bold uppercase text-[#5e5145]">
+              {isImpossible ? "Impossible" : "Standard"}
+            </span>
           </div>
           <button
             type="button"
             data-testid="scoring-close-button"
             onClick={onClose}
             aria-label="Close scoring guide"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#d6c9b8] bg-white text-[#5e5145] transition hover:bg-[#efe6d8] active:scale-95"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#d6c9b8] bg-white text-[#5e5145] transition hover:bg-[#efe6d8] active:scale-95"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-xs text-[#3a3027]">
-          {/* 1. Base Word Points */}
+        <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3 text-xs text-[#3a3027]">
+          {/* Base Words */}
           <section className="rounded-xl border border-[#e3d7c6] bg-white p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-[#231e1a] uppercase">
-              <Award className="h-3.5 w-3.5 text-[#9e3b24]" />
-              <span>1. Base Word Points</span>
-            </div>
-            <div className="mt-2 space-y-1.5">
-              <div
-                className={`rounded-lg border px-2.5 py-2 ${
-                  !isImpossible
-                    ? "border-[#9e3b24]/40 bg-[#faf5ec]"
-                    : "border-[#ece2d2] bg-[#fcf9f4]"
-                }`}
-              >
-                <div className="flex items-center justify-between font-bold text-[#231e1a]">
-                  <span>Standard Mode (Clues)</span>
-                  <span className="font-mono text-[#9e3b24]">+100 / word</span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-[#5e5145]">
-                  Every stamped clue word awards +100 base points when locked on its matching row or column.
-                </p>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-bold text-[#231e1a]">
+                <Award className="h-3.5 w-3.5 text-[#9e3b24]" />
+                <span>Words</span>
               </div>
-
-              <div
-                className={`rounded-lg border px-2.5 py-2 ${
-                  isImpossible
-                    ? "border-[#9e3b24]/40 bg-[#faf5ec]"
-                    : "border-[#ece2d2] bg-[#fcf9f4]"
-                }`}
-              >
-                <div className="font-bold text-[#231e1a]">
-                  Impossible Mode (3–5 Letter Dictionary)
+              {!isImpossible && (
+                <span className="font-mono text-xs font-extrabold text-[#9e3b24]">+100 / word</span>
+              )}
+            </div>
+            {isImpossible ? (
+              <div className="mt-2 grid grid-cols-3 gap-1.5 text-center font-mono text-[11px]">
+                <div className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] py-1.5">
+                  <div className="font-extrabold text-[#231e1a]">+100</div>
+                  <div className="text-[10px] text-[#7c6d5f]">3 Letters</div>
                 </div>
-                <p className="mt-0.5 text-[11px] text-[#5e5145]">
-                  Stamp any 3, 4, or 5 letter English word across or down (2-letter words are not allowed):
-                </p>
-                <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-center font-mono text-[11px]">
-                  <div className="rounded-md border border-[#e3d7c6] bg-white py-1">
-                    <div className="font-bold text-[#231e1a]">+100</div>
-                    <div className="text-[10px] text-[#7c6d5f]">3 Letters</div>
-                  </div>
-                  <div className="rounded-md border border-[#e3d7c6] bg-white py-1">
-                    <div className="font-bold text-[#231e1a]">+200</div>
-                    <div className="text-[10px] text-[#7c6d5f]">4 Letters</div>
-                  </div>
-                  <div className="rounded-md border border-[#e3d7c6] bg-white py-1">
-                    <div className="font-bold text-[#9e3b24]">+400</div>
-                    <div className="text-[10px] text-[#7c6d5f]">5 Letters</div>
-                  </div>
+                <div className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] py-1.5">
+                  <div className="font-extrabold text-[#231e1a]">+200</div>
+                  <div className="text-[10px] text-[#7c6d5f]">4 Letters</div>
+                </div>
+                <div className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] py-1.5">
+                  <div className="font-extrabold text-[#9e3b24]">+400</div>
+                  <div className="text-[10px] text-[#7c6d5f]">5 Letters</div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <p className="mt-1 text-[11px] text-[#6d5f52]">
+                Each aligned clue word stamped into place.
+              </p>
+            )}
           </section>
 
-          {/* 2. Escalating Cross-Stamp Bonus */}
+          {/* Cross-Stamp Bonus */}
           <section className="rounded-xl border border-[#e3d7c6] bg-white p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-[#231e1a] uppercase">
-              <Grid2x2Check className="h-3.5 w-3.5 text-[#b87b22]" />
-              <span>2. Cross-Stamp Bonus</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-bold text-[#231e1a]">
+                <Grid2x2Check className="h-3.5 w-3.5 text-[#b87b22]" />
+                <span>Cross-Stamp Bonus</span>
+              </div>
+              <span className="text-[10px] text-[#6d5f52]">Perpendicular crosses</span>
             </div>
-            <p className="mt-1 text-[11px] leading-snug text-[#5e5145]">
-              Crossing already-locked perpendicular tiles earns escalating bonus points. Extending along the same axis does not count as a cross-stamp.
-            </p>
-            <div className="mt-2 grid grid-cols-6 gap-1 text-center font-mono text-[10px]">
-              {CROSS_STAMP_BONUSES.map((pts, count) => (
+            <div className="mt-2 grid grid-cols-5 gap-1 text-center font-mono text-[10px]">
+              {CROSS_STAMP_BONUSES.slice(1).map((pts, idx) => (
                 <div
-                  key={count}
-                  className="rounded-md border border-[#e3d7c6] bg-[#faf5ec] py-1"
+                  key={idx + 1}
+                  className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] py-1.5"
                 >
                   <div className="font-extrabold text-[#231e1a]">+{pts}</div>
-                  <div className="text-[9px] text-[#7c6d5f]">{count}×</div>
+                  <div className="text-[9px] text-[#7c6d5f]">{idx + 1}×</div>
                 </div>
               ))}
             </div>
           </section>
 
-          {/* 3. Combo Bonus */}
-          <section className="rounded-xl border border-[#e3d7c6] bg-white p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-[#231e1a] uppercase">
-              <Flame className="h-3.5 w-3.5 text-[#9e3b24]" />
-              <span>3. Combo Bonus</span>
+          {/* Combo Bonus */}
+          <section className="flex items-center justify-between gap-3 rounded-xl border border-[#e3d7c6] bg-white p-3">
+            <div>
+              <div className="flex items-center gap-1.5 font-bold text-[#231e1a]">
+                <Flame className="h-3.5 w-3.5 text-[#9e3b24]" />
+                <span>Combo Bonus</span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-[#6d5f52]">
+                2nd+ stamp in a row without sliding
+              </p>
             </div>
-            <p className="mt-1 text-[11px] leading-snug text-[#5e5145]">
-              Stamp multiple words back-to-back without sliding in between: your 1st stamp earns{" "}
-              <span className="font-mono font-bold text-[#231e1a]">+0</span>, and the 2nd stamp and every consecutive stamp after earns{" "}
-              <span className="font-mono font-bold text-[#9e3b24]">+100</span> each. Any valid slide resets the combo.
-            </p>
+            <span className="shrink-0 font-mono text-xs font-extrabold text-[#9e3b24]">
+              +100 each
+            </span>
           </section>
 
-          {/* 4. End-of-Game Par Bonus */}
+          {/* Full Press Par Bonus */}
           <section className="rounded-xl border border-[#e3d7c6] bg-white p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-[#231e1a] uppercase">
-              <Trophy className="h-3.5 w-3.5 text-[#b87b22]" />
-              <span>4. Full Press Par Bonus</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-bold text-[#231e1a]">
+                <Trophy className="h-3.5 w-3.5 text-[#b87b22]" />
+                <span>Full Press Par Bonus</span>
+              </div>
+              <span className="text-[10px] text-[#6d5f52]">All 25 tiles</span>
             </div>
-            <p className="mt-1 text-[11px] leading-snug text-[#5e5145]">
-              Locking all 25 tiles awards{" "}
-              <span className="font-mono font-bold text-[#231e1a]">+500</span> at Par,{" "}
-              <span className="font-mono font-bold text-[#2c6b4f]">+100</span> for each slide under Par (capped at{" "}
-              <span className="font-mono font-bold text-[#2c6b4f]">+1,000</span>), and{" "}
-              <span className="font-mono font-bold text-[#9e3b24]">−100</span> for each slide over Par (floored at{" "}
-              <span className="font-mono font-bold text-[#231e1a]">0</span> — never subtracts earned word points). Finishing early with unlocked tiles earns 0 Par Bonus.
-            </p>
+            <div className="mt-2 grid grid-cols-3 gap-1.5 text-center font-mono text-[10px]">
+              <div className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] px-1 py-1.5">
+                <div className="font-extrabold text-[#231e1a]">+500</div>
+                <div className="text-[9px] text-[#7c6d5f]">At Par</div>
+              </div>
+              <div className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] px-1 py-1.5">
+                <div className="font-extrabold text-[#2c6b4f]">+100 / slide</div>
+                <div className="text-[9px] text-[#7c6d5f]">Under (max +1k)</div>
+              </div>
+              <div className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] px-1 py-1.5">
+                <div className="font-extrabold text-[#9e3b24]">−100 / slide</div>
+                <div className="text-[9px] text-[#7c6d5f]">Over (min 0)</div>
+              </div>
+            </div>
           </section>
+
+          {/* Deductions (Standard mode) */}
+          {!isImpossible && (
+            <section className="flex items-center justify-between gap-2 rounded-xl border border-[#e3d7c6] bg-white px-3 py-2.5 text-[11px]">
+              <span className="flex items-center gap-1.5 font-bold text-[#231e1a]">
+                <MinusCircle className="h-3.5 w-3.5 text-[#b91c1c]" />
+                <span>Hints</span>
+              </span>
+              <span className="font-mono font-semibold text-[#5e5145]">
+                Nudge <span className="text-[#b91c1c]">−50</span> · Reveal{" "}
+                <span className="text-[#9e3b24]">0 pts</span>
+              </span>
+            </section>
+          )}
         </div>
 
         <div className="border-t border-[#e3d7c6] px-4 py-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#231e1a] px-4 text-xs font-bold text-[#f4ede2] transition hover:bg-[#352e28] active:scale-[0.98]"
+            className="flex min-h-[42px] w-full items-center justify-center rounded-xl bg-[#231e1a] px-4 text-xs font-bold text-[#f4ede2] transition hover:bg-[#352e28] active:scale-[0.98]"
           >
             Got it
           </button>
