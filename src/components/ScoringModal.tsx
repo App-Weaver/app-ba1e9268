@@ -131,7 +131,7 @@ export function ScoringModal({ variant, onClose }: ScoringModalProps) {
               </div>
               <div className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] px-1 py-1.5">
                 <div className="font-extrabold text-[#2c6b4f]">+100 / slide</div>
-                <div className="text-[9px] text-[#7c6d5f]">Under (max +1k)</div>
+                <div className="text-[9px] text-[#7c6d5f]">Under (max +1.5k)</div>
               </div>
               <div className="rounded-lg border border-[#e3d7c6] bg-[#faf5ec] px-1 py-1.5">
                 <div className="font-extrabold text-[#9e3b24]">−100 / slide</div>

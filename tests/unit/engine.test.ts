@@ -453,12 +453,12 @@ describe("Word Validation, No Auto-Locking, Intersections & Same-Axis Extensions
       100, 100, 100, 100,
     ]);
 
-    // Par Bonus: 500 at Par, +100 per slide under Par (capped at 1000), -100 per slide over Par, floored at 0
+    // Par Bonus: 500 at Par, +100 per slide under Par (capped at 1500), -100 per slide over Par, floored at 0
     expect(computeParBonus(15, 15, true)).toBe(500);
     expect(computeParBonus(12, 15, true)).toBe(800);
     expect(computeParBonus(10, 15, true)).toBe(1000);
-    expect(computeParBonus(5, 15, true)).toBe(1000);
-    expect(computeParBonus(0, 30, true)).toBe(1000);
+    expect(computeParBonus(5, 15, true)).toBe(1500);
+    expect(computeParBonus(0, 30, true)).toBe(1500);
     expect(computeParBonus(18, 15, true)).toBe(200);
     expect(computeParBonus(25, 15, true)).toBe(0);
     // Partial completion always earns 0 Par Bonus

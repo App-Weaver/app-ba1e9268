@@ -535,7 +535,7 @@ export function VisualTutorialModal({ onClose }: VisualTutorialModalProps) {
             <p className="text-xs leading-relaxed text-[#5e5145]">
               Lock all 25 tiles for <strong className="font-mono text-[#231e1a]">+500</strong> at
               Par, <strong className="font-mono text-[#2c6b4f]">+100</strong> per slide under Par
-              (max <strong className="font-mono text-[#2c6b4f]">+1,000</strong>), and{" "}
+              (max <strong className="font-mono text-[#2c6b4f]">+1,500</strong>), and{" "}
               <strong className="font-mono text-[#9e3b24]">−100</strong> per slide over Par
               (floored at 0). Finish ≤ Par for <strong className="text-[#231e1a]">Gold</strong>,
               Par+5 for <strong className="text-[#231e1a]">Silver</strong>, or anytime for{" "}
