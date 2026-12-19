@@ -1,23 +1,35 @@
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 
-export default defineConfig({
-  root: resolve(__dirname, "src/hub"),
-  base: "./",
-  plugins: [react()],
-  css: {
-    postcss: resolve(__dirname, "postcss.config.mjs"),
-  },
-  resolve: {
-    alias: {
-      "@": resolve(__dirname, "src"),
-      "next/link": resolve(__dirname, "src/hub/next-link-shim.tsx"),
-      "next/navigation": resolve(__dirname, "src/hub/next-navigation-shim.ts"),
+const defaultHubApiBase = "https://app-ba1e9268.vercel.app";
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, __dirname, "VITE_");
+  const hubApiBase = (process.env.VITE_API_BASE ?? env.VITE_API_BASE ?? defaultHubApiBase)
+    .trim()
+    .replace(/\/+$/, "");
+
+  return {
+    root: resolve(__dirname, "src/hub"),
+    base: "./",
+    plugins: [react()],
+    define: {
+      __HUB_API_BASE__: JSON.stringify(hubApiBase),
     },
-  },
-  build: {
-    outDir: resolve(__dirname, "dist"),
-    emptyOutDir: true,
-  },
+    css: {
+      postcss: resolve(__dirname, "postcss.config.mjs"),
+    },
+    resolve: {
+      alias: {
+        "@": resolve(__dirname, "src"),
+        "next/link": resolve(__dirname, "src/hub/next-link-shim.tsx"),
+        "next/navigation": resolve(__dirname, "src/hub/next-navigation-shim.ts"),
+      },
+    },
+    build: {
+      outDir: resolve(__dirname, "dist"),
+      emptyOutDir: true,
+    },
+  };
 });

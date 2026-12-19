@@ -212,6 +212,62 @@ export async function POST(request: Request) {
     const sql = getSql();
 
     if (ready && sql) {
+      const existingRows = (await sql`
+        SELECT
+          id,
+          player_name,
+          seed,
+          mode,
+          difficulty,
+          medal,
+          score,
+          slides_used,
+          par_slides,
+          locked_tiles,
+          intersections,
+          created_at
+        FROM leaderboard_entries
+        WHERE LOWER(player_name) = LOWER(${playerName})
+          AND seed = ${seed}
+          AND mode = ${mode}
+          AND difficulty = ${difficulty}
+          AND score = ${score}
+          AND slides_used = ${slidesUsed}
+          AND par_slides = ${parSlides}
+          AND locked_tiles = ${lockedTiles}
+          AND intersections = ${intersections}
+        ORDER BY created_at ASC
+        LIMIT 1
+      `) as Record<string, unknown>[];
+
+      const existingRow = existingRows[0];
+      if (existingRow) {
+        const existingEntry: LeaderboardEntry = {
+          id: Number(existingRow.id ?? 0),
+          playerName: String(existingRow.player_name ?? playerName),
+          seed: String(existingRow.seed ?? seed),
+          mode: existingRow.mode === "practice" ? "practice" : "daily",
+          difficulty: String(existingRow.difficulty ?? difficulty),
+          medal:
+            existingRow.medal === "gold" || existingRow.medal === "silver"
+              ? existingRow.medal
+              : "bronze",
+          score: Number(existingRow.score ?? score),
+          slidesUsed: Number(existingRow.slides_used ?? slidesUsed),
+          parSlides: Number(existingRow.par_slides ?? parSlides),
+          lockedTiles: Number(existingRow.locked_tiles ?? lockedTiles),
+          intersections: Number(existingRow.intersections ?? intersections),
+          createdAt:
+            existingRow.created_at instanceof Date
+              ? existingRow.created_at.toISOString()
+              : String(existingRow.created_at ?? new Date().toISOString()),
+        };
+        return NextResponse.json(
+          { ok: true, entry: existingEntry, duplicate: true, storage: "database" },
+          { status: 200 },
+        );
+      }
+
       const inserted = (await sql`
         INSERT INTO leaderboard_entries (
           player_name,
@@ -262,6 +318,26 @@ export async function POST(request: Request) {
     }
   } catch (err) {
     console.error("Failed to insert leaderboard entry:", err);
+  }
+
+  const normalizedName = playerName.toLowerCase();
+  const existingMem = memoryLeaderboard.find(
+    (e) =>
+      e.playerName.toLowerCase() === normalizedName &&
+      e.seed === seed &&
+      e.mode === mode &&
+      e.difficulty === difficulty &&
+      e.score === score &&
+      e.slidesUsed === slidesUsed &&
+      e.parSlides === parSlides &&
+      e.lockedTiles === lockedTiles &&
+      e.intersections === intersections,
+  );
+  if (existingMem) {
+    return NextResponse.json(
+      { ok: true, entry: existingMem, duplicate: true, storage: "memory" },
+      { status: 200 },
+    );
   }
 
   const entry: LeaderboardEntry = {

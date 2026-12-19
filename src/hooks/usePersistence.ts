@@ -21,7 +21,7 @@ const ACTIVE_PRACTICE_PREFIX = "letterpress_lock_active_practice_v1:";
 const PLAYER_NAME_KEY = "letterpress_lock_player_name_v1";
 const AUTO_POSTED_KEY = "letterpress_lock_lb_posted_v1";
 
-function readAutoPostedMap(): Record<string, string> {
+export function readAutoPostedMap(): Record<string, string> {
   if (typeof window === "undefined") return {};
   try {
     const raw = window.localStorage.getItem(AUTO_POSTED_KEY);
@@ -33,7 +33,7 @@ function readAutoPostedMap(): Record<string, string> {
   }
 }
 
-function saveAutoPostedEntry(runKey: string, playerName: string): void {
+export function saveAutoPostedEntry(runKey: string, playerName: string): void {
   if (typeof window === "undefined") return;
   try {
     const map = readAutoPostedMap();
@@ -208,6 +208,10 @@ export function getRunKey(state: GameState): string {
   return `${state.mode}:${state.variant}:${state.seed}:${state.status}:${state.score}`;
 }
 
+export function getCompletedRunKey(run: CompletedRunSummary): string {
+  return `${run.mode}:${run.variant}:${run.seed}:${run.status}:${run.score}`;
+}
+
 export function usePersistence(isSignedIn: boolean) {
   const [modeStats, setModeStats] = useState<PerModeMetaStats>(EMPTY_PER_MODE_STATS);
   const [recordedKeys, setRecordedKeys] = useState<Set<string>>(() => new Set());
@@ -305,8 +309,6 @@ export function usePersistence(isSignedIn: boolean) {
         const savedName = loadSavedPlayerName().trim();
         const existingPosted = readAutoPostedMap();
         if (savedName.length > 0 && !existingPosted[runKey]) {
-          saveAutoPostedEntry(runKey, savedName);
-          setAutoPostedRuns((prev) => ({ ...prev, [runKey]: savedName }));
           void fetch("/api/leaderboard", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -322,7 +324,13 @@ export function usePersistence(isSignedIn: boolean) {
               lockedTiles,
               intersections: state.totalIntersections,
             }),
-          }).catch(() => {});
+          })
+            .then((res) => {
+              if (!res.ok) return;
+              saveAutoPostedEntry(runKey, savedName);
+              setAutoPostedRuns((prev) => ({ ...prev, [runKey]: savedName }));
+            })
+            .catch(() => {});
         }
       }
 

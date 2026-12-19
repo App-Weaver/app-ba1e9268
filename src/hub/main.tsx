@@ -1,15 +1,18 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { installHubApiFetch } from "@/lib/hub-bridge";
 import "../app/globals.css";
 import { HubApp } from "./HubApp";
 
-const rootEl = document.getElementById("root");
-if (!rootEl) {
-  throw new Error("Missing #root element");
-}
+declare const __HUB_API_BASE__: string | undefined;
 
-createRoot(rootEl).render(
-  <StrictMode>
-    <HubApp />
-  </StrictMode>,
-);
+installHubApiFetch(typeof __HUB_API_BASE__ === "string" ? __HUB_API_BASE__ : "");
+
+const rootElement = document.getElementById("root");
+if (rootElement) {
+  createRoot(rootElement).render(
+    <StrictMode>
+      <HubApp />
+    </StrictMode>,
+  );
+}

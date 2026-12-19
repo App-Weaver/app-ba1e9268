@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { LeaderboardView } from "@/components/LeaderboardView";
 import { LetterpressGame } from "@/components/LetterpressGame";
 import { SettingsView } from "@/components/SettingsView";
 import { StatsView } from "@/components/StatsView";
 import { ThemeInit } from "@/components/theme-init";
+import { hasHubApiBackend } from "@/lib/hub-bridge";
 import { HubNavigationProvider } from "./navigation";
 
 interface ParsedRoute {
@@ -74,11 +76,15 @@ export function HubApp() {
       ) : route.pathname === "/settings" ? (
         <SettingsView user={null} />
       ) : route.pathname === "/leaderboard" ? (
-        <HubUnavailableNotice
-          title="Public Leaderboard Unavailable Offline"
-          message="Public daily leaderboards require the web backend. Your local scores, medals, and streaks remain saved in Stats on this device."
-          onBack={() => navigate("/")}
-        />
+        hasHubApiBackend() ? (
+          <LeaderboardView defaultPlayerName="" />
+        ) : (
+          <HubUnavailableNotice
+            title="Public Leaderboard Unavailable Offline"
+            message="Public daily leaderboards require the web backend. Your local scores, medals, and streaks remain saved in Stats on this device."
+            onBack={() => navigate("/")}
+          />
+        )
       ) : route.pathname === "/auth" ? (
         <HubUnavailableNotice
           title="Local Play Mode"
