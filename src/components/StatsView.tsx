@@ -2,9 +2,26 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, BookOpen, Calendar, LogIn, Settings, Trophy } from "lucide-react";
+import {
+  ArrowLeft,
+  Award,
+  BarChart3,
+  BookOpen,
+  Calendar,
+  Check,
+  Loader2,
+  LogIn,
+  Send,
+  Settings,
+  Trophy,
+} from "lucide-react";
+import { computeGolfMedal } from "@/engine/engine";
 import type { GameVariant } from "@/engine/types";
-import { readAllModeMeta } from "@/hooks/usePersistence";
+import {
+  loadSavedPlayerName,
+  readAllModeMeta,
+  savePlayerName,
+} from "@/hooks/usePersistence";
 import {
   EMPTY_PER_MODE_STATS,
   getClosestMilestone,
@@ -52,17 +69,80 @@ export function StatsView({
 }: StatsViewProps) {
   const [allStats, setAllStats] = useState<PerModeMetaStats>(EMPTY_PER_MODE_STATS);
   const [selectedVariant, setSelectedVariant] = useState<GameVariant>("standard");
+  const [ledgerPlayerName, setLedgerPlayerName] = useState("");
+  const [postingRunId, setPostingRunId] = useState<number | null>(null);
+  const [postedRunIds, setPostedRunIds] = useState<Record<number, string>>({});
+  const [postErrorByRunId, setPostErrorByRunId] = useState<Record<number, string>>({});
 
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
       setAllStats(readAllModeMeta());
+      const saved = loadSavedPlayerName();
+      setLedgerPlayerName(saved || user?.name?.trim() || "");
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.name]);
+
+  async function handlePostLedgerRun(run: CloudLedgerRun) {
+    const name = ledgerPlayerName.trim().slice(0, 24);
+    if (!name) {
+      setPostErrorByRunId((prev) => ({
+        ...prev,
+        [run.id]: "Enter a display name above before posting.",
+      }));
+      return;
+    }
+
+    setPostingRunId(run.id);
+    setPostErrorByRunId((prev) => {
+      const next = { ...prev };
+      delete next[run.id];
+      return next;
+    });
+
+    savePlayerName(name);
+    const slidesUsed = Math.max(0, run.par_slides - run.slides_remaining);
+    const medal = computeGolfMedal(slidesUsed, run.par_slides);
+
+    try {
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          playerName: name,
+          seed: run.seed,
+          mode: run.mode,
+          difficulty: "standard",
+          medal,
+          score: run.score,
+          slidesUsed,
+          parSlides: run.par_slides,
+          lockedTiles: run.locked_tiles,
+          intersections: run.intersections,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; message?: string };
+      if (!res.ok || !data.ok) {
+        setPostErrorByRunId((prev) => ({
+          ...prev,
+          [run.id]: data.message || "Could not post to leaderboard.",
+        }));
+      } else {
+        setPostedRunIds((prev) => ({ ...prev, [run.id]: name }));
+      }
+    } catch {
+      setPostErrorByRunId((prev) => ({
+        ...prev,
+        [run.id]: "Network error posting to leaderboard.",
+      }));
+    } finally {
+      setPostingRunId(null);
+    }
+  }
 
   const stats = allStats[selectedVariant];
 
@@ -333,32 +413,109 @@ export function StatsView({
           </p>
         ) : (
           <div className="mt-2 flex flex-col gap-2">
-            {cloudRuns.map((run) => (
-              <article
-                key={run.id}
-                className="flex items-center justify-between rounded-xl border border-[#dfd3c2] bg-[#faf5ec] p-3 shadow-2xs"
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfd3c2] bg-[#faf5ec] px-3 py-2 text-xs">
+              <label
+                htmlFor="ledger-leaderboard-name"
+                className="font-semibold text-[#5e5145]"
               >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-[#231e1a]">
-                      {run.mode === "daily" ? `Daily ${run.seed}` : `Practice #${run.seed}`}
-                    </span>
-                    {run.status === "full_press" && (
-                      <span className="rounded-full bg-[#b87b22]/15 px-2 py-0.5 text-[10px] font-bold text-[#8a5810]">
-                        FULL PRESS
-                      </span>
+                Leaderboard name
+              </label>
+              <input
+                id="ledger-leaderboard-name"
+                data-testid="ledger-player-name-input"
+                type="text"
+                maxLength={24}
+                value={ledgerPlayerName}
+                onChange={(e) => {
+                  setLedgerPlayerName(e.target.value);
+                  if (e.target.value.trim()) {
+                    savePlayerName(e.target.value);
+                  }
+                }}
+                placeholder="Your name (1–24 chars)"
+                className="h-8 w-44 rounded-lg border border-[#d6c9b8] bg-white px-2.5 text-xs font-semibold text-[#231e1a] outline-none transition focus:border-[#9e3b24]"
+              />
+            </div>
+
+            {cloudRuns.map((run) => {
+              const isPosting = postingRunId === run.id;
+              const postedAs = postedRunIds[run.id];
+              const postError = postErrorByRunId[run.id];
+
+              return (
+                <article
+                  key={run.id}
+                  data-testid={`cloud-ledger-run-${run.id}`}
+                  className="flex flex-col gap-2 rounded-xl border border-[#dfd3c2] bg-[#faf5ec] p-3 shadow-2xs"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-[#231e1a]">
+                          {run.mode === "daily" ? `Daily ${run.seed}` : `Practice #${run.seed}`}
+                        </span>
+                        {run.status === "full_press" && (
+                          <span className="rounded-full bg-[#b87b22]/15 px-2 py-0.5 text-[10px] font-bold text-[#8a5810]">
+                            FULL PRESS
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[#6d5f52]">
+                        {run.locked_tiles}/25 locked · {run.slides_remaining}/{run.par_slides} slides left ·{" "}
+                        <strong className="text-[#231e1a]">{run.score} pts</strong>
+                      </p>
+                    </div>
+                    <pre className="shrink-0 font-mono text-[10px] leading-[1.15] select-none">
+                      {run.share_grid}
+                    </pre>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e8dece] pt-2">
+                    {postedAs ? (
+                      <div className="flex w-full items-center justify-between gap-2 text-[11px]">
+                        <span
+                          data-testid={`ledger-posted-${run.id}`}
+                          className="inline-flex items-center gap-1 font-semibold text-[#2c6b4f]"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Posted to leaderboard as {postedAs}</span>
+                        </span>
+                        <Link
+                          href="/leaderboard"
+                          className="font-bold text-[#9e3b24] underline-offset-2 hover:underline"
+                        >
+                          View
+                        </Link>
+                      </div>
+                    ) : (
+                      <>
+                        {postError ? (
+                          <span className="text-[11px] font-medium text-[#b91c1c]">{postError}</span>
+                        ) : (
+                          <span className="text-[11px] text-[#7c6d5f]">
+                            Share this synced run on the public leaderboard
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          data-testid={`ledger-post-${run.id}`}
+                          disabled={isPosting}
+                          onClick={() => handlePostLedgerRun(run)}
+                          className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border border-[#d6c9b8] bg-white px-2.5 text-[11px] font-bold text-[#231e1a] shadow-2xs transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-50"
+                        >
+                          {isPosting ? (
+                            <Loader2 className="h-3 w-3 animate-spin text-[#9e3b24]" />
+                          ) : (
+                            <Send className="h-3 w-3 text-[#9e3b24]" />
+                          )}
+                          <span>{isPosting ? "Posting…" : "Post to Leaderboard"}</span>
+                        </button>
+                      </>
                     )}
                   </div>
-                  <p className="mt-0.5 text-[11px] text-[#6d5f52]">
-                    {run.locked_tiles}/25 locked · {run.slides_remaining}/{run.par_slides} slides left ·{" "}
-                    <strong className="text-[#231e1a]">{run.score} pts</strong>
-                  </p>
-                </div>
-                <pre className="font-mono text-[10px] leading-[1.15] select-none">
-                  {run.share_grid}
-                </pre>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
