@@ -20,3 +20,12 @@ This repository starts from the App Weaver starter, which already provides:
 - Favicon `src/app/icon.svg` and `viewport.themeColor` in `src/app/layout.tsx`.
 
 Keep these working and build on them. Change the placeholder page, metadata, icon, theme color and styles to fit the app.
+
+## Dual-build static hub target (`npm run build:hub`)
+
+This repository also builds as a standalone static Vite bundle (`dist/index.html`, `base: "./"`) for embedding inside a native mobile game hub via `vite.hub.config.ts` and `src/hub/`:
+
+- `src/hub/HubApp.tsx` renders client-side views (`/`, `/stats`, `/settings`, `/leaderboard`) with `next/link` and `next/navigation` shimmed by `src/hub/next-link-shim.tsx` and `src/hub/next-navigation-shim.ts`.
+- `src/lib/hub-bridge.ts` provides `createHubBridge()` speaking the `GAME_HUB_BRIDGE_V1` / `GAME_HUB_LIFECYCLE_V1` `postMessage` protocol with automatic standalone web fallback.
+- Keep core gameplay offline-capable, avoid importing server-only modules (`next/headers`, `src/lib/db.ts`, `src/lib/auth/server.ts`) inside client components, and update `src/hub/HubApp.tsx` if you add new top-level client pages.
+- Run `npm run build:hub` alongside `npm run build` to verify both targets compile cleanly.

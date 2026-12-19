@@ -1,0 +1,172 @@
+export const BRIDGE_CHANNEL = "GAME_HUB_BRIDGE_V1" as const;
+export const LIFECYCLE_CHANNEL = "GAME_HUB_LIFECYCLE_V1" as const;
+
+export type LifecycleEvent = "pause" | "resume";
+export type AdPlacement = "hint" | "undo" | "extra_try" | "archive_unlock";
+export type BreakPointReason = "round_complete" | "game_over" | "return_to_menu";
+
+export interface Entitlements {
+  adFree: boolean;
+  isNativeHub: boolean;
+}
+
+export type RewardedAdReason = "completed" | "dismissed" | "unavailable" | "offline";
+
+export interface RewardedAdResult {
+  granted: boolean;
+  reason?: RewardedAdReason;
+}
+
+export interface HubBridge {
+  readonly isEmbedded: boolean;
+  getEntitlements(): Promise<Entitlements>;
+  isRewardedAdReady(placement: AdPlacement): Promise<boolean>;
+  requestRewardedAd(placement: AdPlacement): Promise<RewardedAdResult>;
+  notifyBreakPoint(reason: BreakPointReason): Promise<void>;
+  exitToHub(): void;
+  destroy(): void;
+}
+
+export interface CreateHubBridgeOptions {
+  onLifecycle?: (event: LifecycleEvent) => void;
+}
+
+interface PendingRpc {
+  resolve: (value: unknown) => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const QUERY_TIMEOUT_MS = 30_000;
+const REWARDED_AD_TIMEOUT_MS = 90_000;
+
+function generateId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function isEmbeddedInHub(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      window.self !== window.top &&
+      new URLSearchParams(window.location.search).get("hub") === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge {
+  if (!isEmbeddedInHub()) {
+    return {
+      isEmbedded: false,
+      async getEntitlements() {
+        return { adFree: false, isNativeHub: false };
+      },
+      async isRewardedAdReady() {
+        return false;
+      },
+      async requestRewardedAd() {
+        const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+        return { granted: false, reason: offline ? "offline" : "unavailable" };
+      },
+      async notifyBreakPoint() {
+        // Standalone web no-op
+      },
+      exitToHub() {
+        if (typeof window !== "undefined") {
+          window.history.back();
+        }
+      },
+      destroy() {},
+    };
+  }
+
+  const pending = new Map<string, PendingRpc>();
+  const targetOrigin = window.location.origin;
+  let destroyed = false;
+
+  const onMessage = (event: MessageEvent): void => {
+    if (event.origin !== targetOrigin || typeof event.data !== "object" || event.data === null) {
+      return;
+    }
+    const data = event.data as Record<string, unknown>;
+
+    if (
+      data.channel === LIFECYCLE_CHANNEL &&
+      (data.event === "pause" || data.event === "resume")
+    ) {
+      options.onLifecycle?.(data.event);
+      return;
+    }
+
+    if (data.channel === BRIDGE_CHANNEL && data.type === "response" && typeof data.id === "string") {
+      const entry = pending.get(data.id);
+      if (!entry) return;
+      pending.delete(data.id);
+      clearTimeout(entry.timer);
+      if (data.ok === true) {
+        entry.resolve(data.result);
+      } else {
+        entry.reject(new Error(typeof data.error === "string" ? data.error : "Bridge error"));
+      }
+    }
+  };
+
+  window.addEventListener("message", onMessage);
+
+  function sendRpc<T>(method: string, params: Record<string, unknown> | undefined, timeoutMs: number): Promise<T> {
+    if (destroyed) {
+      return Promise.reject(new Error("Hub bridge destroyed"));
+    }
+    const id = generateId();
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`Bridge RPC "${method}" timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+
+      pending.set(id, {
+        resolve: resolve as (value: unknown) => void,
+        reject,
+        timer,
+      });
+
+      window.parent.postMessage(
+        params ? { channel: BRIDGE_CHANNEL, type: "request", id, method, params } : { channel: BRIDGE_CHANNEL, type: "request", id, method },
+        targetOrigin,
+      );
+    });
+  }
+
+  return {
+    isEmbedded: true,
+    getEntitlements: () => sendRpc<Entitlements>("getEntitlements", undefined, QUERY_TIMEOUT_MS),
+    isRewardedAdReady: (placement) =>
+      sendRpc<boolean>("isRewardedAdReady", { placement }, QUERY_TIMEOUT_MS),
+    requestRewardedAd: (placement) =>
+      sendRpc<RewardedAdResult>("requestRewardedAd", { placement }, REWARDED_AD_TIMEOUT_MS),
+    notifyBreakPoint: (reason) =>
+      sendRpc<void>("notifyBreakPoint", { reason }, QUERY_TIMEOUT_MS),
+    exitToHub() {
+      if (destroyed) return;
+      window.parent.postMessage(
+        { channel: BRIDGE_CHANNEL, type: "request", id: generateId(), method: "exitToHub" },
+        targetOrigin,
+      );
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      window.removeEventListener("message", onMessage);
+      for (const entry of pending.values()) {
+        clearTimeout(entry.timer);
+        entry.reject(new Error("Hub bridge destroyed"));
+      }
+      pending.clear();
+    },
+  };
+}

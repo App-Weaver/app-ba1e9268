@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:hub": "vite build -c vite.hub.config.ts",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
@@ -26,11 +27,13 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
     "fast-check": "^4.11.0",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "vite": "^6.0.7",
     "vitest": "^3.2.7"
   },
   "overrides": {
