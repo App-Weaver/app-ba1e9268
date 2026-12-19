@@ -1,5 +1,6 @@
 export const BRIDGE_CHANNEL = "GAME_HUB_BRIDGE_V1" as const;
 export const LIFECYCLE_CHANNEL = "GAME_HUB_LIFECYCLE_V1" as const;
+export const AUTH_CHANNEL = "GAME_HUB_AUTH_V1" as const;
 
 export type LifecycleEvent = "pause" | "resume";
 export type AdPlacement = "hint" | "undo" | "extra_try" | "archive_unlock";
@@ -8,6 +9,19 @@ export type BreakPointReason = "round_complete" | "game_over" | "return_to_menu"
 export interface Entitlements {
   adFree: boolean;
   isNativeHub: boolean;
+}
+
+export interface HubAuthUser {
+  id: string;
+  email: string;
+  name: string;
+  image?: string | null;
+}
+
+export interface HubAuthSession {
+  user: HubAuthUser;
+  accessToken: string;
+  expiresAt?: number | null;
 }
 
 export type RewardedAdReason = "completed" | "dismissed" | "unavailable" | "offline";
@@ -20,6 +34,7 @@ export interface RewardedAdResult {
 export interface HubBridge {
   readonly isEmbedded: boolean;
   getEntitlements(): Promise<Entitlements>;
+  getAuthSession(): Promise<HubAuthSession | null>;
   isRewardedAdReady(placement: AdPlacement): Promise<boolean>;
   requestRewardedAd(placement: AdPlacement): Promise<RewardedAdResult>;
   notifyBreakPoint(reason: BreakPointReason): Promise<void>;
@@ -29,6 +44,7 @@ export interface HubBridge {
 
 export interface CreateHubBridgeOptions {
   onLifecycle?: (event: LifecycleEvent) => void;
+  onAuthChange?: (session: HubAuthSession | null) => void;
 }
 
 interface PendingRpc {
@@ -49,13 +65,27 @@ function generateId(): string {
 
 let configuredHubApiBase = "";
 let isHubStaticBundle = false;
+let currentHubAuthToken: string | null = null;
 
 export function getHubApiBase(): string {
   return configuredHubApiBase;
 }
 
+export function setHubAuthToken(token: string | null): void {
+  currentHubAuthToken = token && token.trim() ? token.trim() : null;
+}
+
 export function hasHubApiBackend(): boolean {
   return (!isHubStaticBundle && !isEmbeddedInHub()) || configuredHubApiBase.length > 0;
+}
+
+function withHubAuthHeaders(init?: RequestInit, existingHeaders?: HeadersInit): RequestInit | undefined {
+  if (!currentHubAuthToken) return init;
+  const headers = new Headers(init?.headers ?? existingHeaders);
+  if (!headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${currentHubAuthToken}`);
+  }
+  return { ...init, headers };
 }
 
 export function installHubApiFetch(apiBase: string): void {
@@ -72,7 +102,7 @@ export function installHubApiFetch(apiBase: string): void {
       input.startsWith("/api/") &&
       !input.startsWith("/api/auth/")
     ) {
-      return originalFetch(`${normalized}${input}`, init);
+      return originalFetch(`${normalized}${input}`, withHubAuthHeaders(init));
     }
     if (
       input instanceof URL &&
@@ -80,7 +110,10 @@ export function installHubApiFetch(apiBase: string): void {
       input.pathname.startsWith("/api/") &&
       !input.pathname.startsWith("/api/auth/")
     ) {
-      return originalFetch(new URL(`${input.pathname}${input.search}`, normalized), init);
+      return originalFetch(
+        new URL(`${input.pathname}${input.search}`, normalized),
+        withHubAuthHeaders(init),
+      );
     }
     if (typeof Request !== "undefined" && input instanceof Request) {
       const parsed = new URL(input.url, window.location.origin);
@@ -89,7 +122,10 @@ export function installHubApiFetch(apiBase: string): void {
         parsed.pathname.startsWith("/api/") &&
         !parsed.pathname.startsWith("/api/auth/")
       ) {
-        return originalFetch(new Request(`${normalized}${parsed.pathname}${parsed.search}`, input), init);
+        return originalFetch(
+          new Request(`${normalized}${parsed.pathname}${parsed.search}`, input),
+          withHubAuthHeaders(init, input.headers),
+        );
       }
     }
     return originalFetch(input, init);
@@ -114,6 +150,9 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
       isEmbedded: false,
       async getEntitlements() {
         return { adFree: false, isNativeHub: false };
+      },
+      async getAuthSession() {
+        return null;
       },
       async isRewardedAdReady() {
         return false;
@@ -152,6 +191,13 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
       return;
     }
 
+    if (data.channel === AUTH_CHANNEL) {
+      const session = (data.session as HubAuthSession | null | undefined) ?? null;
+      setHubAuthToken(session?.accessToken ?? null);
+      options.onAuthChange?.(session);
+      return;
+    }
+
     if (data.channel === BRIDGE_CHANNEL && data.type === "response" && typeof data.id === "string") {
       const entry = pending.get(data.id);
       if (!entry) return;
@@ -167,7 +213,11 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
 
   window.addEventListener("message", onMessage);
 
-  function sendRpc<T>(method: string, params: Record<string, unknown> | undefined, timeoutMs: number): Promise<T> {
+  function sendRpc<T>(
+    method: string,
+    params: Record<string, unknown> | undefined,
+    timeoutMs: number,
+  ): Promise<T> {
     if (destroyed) {
       return Promise.reject(new Error("Hub bridge destroyed"));
     }
@@ -185,7 +235,9 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
       });
 
       window.parent.postMessage(
-        params ? { channel: BRIDGE_CHANNEL, type: "request", id, method, params } : { channel: BRIDGE_CHANNEL, type: "request", id, method },
+        params
+          ? { channel: BRIDGE_CHANNEL, type: "request", id, method, params }
+          : { channel: BRIDGE_CHANNEL, type: "request", id, method },
         targetOrigin,
       );
     });
@@ -194,6 +246,13 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
   return {
     isEmbedded: true,
     getEntitlements: () => sendRpc<Entitlements>("getEntitlements", undefined, QUERY_TIMEOUT_MS),
+    getAuthSession: () =>
+      sendRpc<HubAuthSession | null>("getAuthSession", undefined, QUERY_TIMEOUT_MS)
+        .then((session) => {
+          setHubAuthToken(session?.accessToken ?? null);
+          return session ?? null;
+        })
+        .catch(() => null),
     isRewardedAdReady: (placement) =>
       sendRpc<boolean>("isRewardedAdReady", { placement }, QUERY_TIMEOUT_MS),
     requestRewardedAd: (placement) =>
