@@ -36,25 +36,44 @@ export async function GET(request: Request) {
   try {
     await ensurePressSchema();
     const userIds = getSessionUserIds(session);
-    const rows = (
-      userIds.length === 1
-        ? await sql`
+    const [rows, aggRows] = await Promise.all([
+      (userIds.length === 1
+        ? sql`
             SELECT seed, mode, status, score, locked_tiles, updated_at
             FROM press_runs
             WHERE user_id = ${userIds[0]}
+              AND mode = 'daily'
             ORDER BY updated_at DESC
             LIMIT 200
           `
-        : await sql`
+        : sql`
             SELECT seed, mode, status, score, locked_tiles, updated_at
             FROM press_runs
             WHERE user_id = ANY(${userIds})
+              AND mode = 'daily'
             ORDER BY updated_at DESC
-            LIMIT 200
+            LIMIT 400
+          `) as Promise<unknown>,
+      (userIds.length === 1
+        ? sql`
+            SELECT
+              COUNT(DISTINCT CASE WHEN mode = 'daily' THEN seed END) AS total_solved,
+              COALESCE(MAX(score), 0) AS best_score,
+              COUNT(DISTINCT CASE WHEN status = 'full_press' THEN seed || ':' || mode || ':' || difficulty END) AS total_full_presses
+            FROM press_runs
+            WHERE user_id = ${userIds[0]}
           `
-    ) as unknown as HubSummaryRunRow[];
+        : sql`
+            SELECT
+              COUNT(DISTINCT CASE WHEN mode = 'daily' THEN seed END) AS total_solved,
+              COALESCE(MAX(score), 0) AS best_score,
+              COUNT(DISTINCT CASE WHEN status = 'full_press' THEN seed || ':' || mode || ':' || difficulty END) AS total_full_presses
+            FROM press_runs
+            WHERE user_id = ANY(${userIds})
+          `) as Promise<unknown>,
+    ]);
 
-    const normalized: PressRunSummaryInput[] = rows.map((r) => ({
+    const normalized: PressRunSummaryInput[] = (rows as HubSummaryRunRow[]).map((r) => ({
       seed: String(r.seed),
       mode: String(r.mode),
       status: String(r.status),
@@ -67,17 +86,16 @@ export async function GET(request: Request) {
     }));
 
     const reports = buildDailyReportsFromRuns(normalized, { days });
-    const bestScore = normalized.reduce((max, r) => Math.max(max, r.score), 0);
-    const totalFullPresses = normalized.filter((r) => r.status === "full_press").length;
+    const agg = (aggRows as Array<{ total_solved?: unknown; best_score?: unknown; total_full_presses?: unknown }>)[0];
 
     return NextResponse.json({
       synced: true,
       gameId: "letterpress",
       reports,
       stats: {
-        totalSolved: new Set(normalized.filter((r) => r.mode === "daily").map((r) => r.seed)).size,
-        bestScore,
-        totalFullPresses,
+        totalSolved: Number(agg?.total_solved) || 0,
+        bestScore: Number(agg?.best_score) || 0,
+        totalFullPresses: Number(agg?.total_full_presses) || 0,
       },
     });
   } catch {

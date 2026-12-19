@@ -292,7 +292,9 @@ export function LetterpressGame({
       state.status === "playing" &&
       (state.slidesUsed > 0 || state.stampedWords.length > 0) &&
       /^\d{4}-\d{2}-\d{2}$/.test(state.seed) &&
-      !reportedInProgressSeedsRef.current.has(state.seed)
+      !reportedInProgressSeedsRef.current.has(state.seed) &&
+      !modeStats.standard.completedDailySeeds.includes(state.seed) &&
+      !modeStats.impossible.completedDailySeeds.includes(state.seed)
     ) {
       reportedInProgressSeedsRef.current.add(state.seed);
       void hubBridgeRef.current?.reportProgress({
@@ -314,7 +316,7 @@ export function LetterpressGame({
         void hubBridgeRef.current?.notifyBreakPoint("round_complete").catch(() => {});
       }
     }
-  }, [state, recordCompletedRun]);
+  }, [state, recordCompletedRun, modeStats.standard.completedDailySeeds, modeStats.impossible.completedDailySeeds]);
 
   const showTempFeedback = useCallback((msg: string) => {
     setFeedbackText(msg);
