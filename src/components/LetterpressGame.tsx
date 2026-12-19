@@ -37,6 +37,10 @@ import {
 } from "@/hooks/usePersistence";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { createHubBridge, isEmbeddedInHub, type HubBridge } from "@/lib/hub-bridge";
+import {
+  buildDailyReportsFromLocalMeta,
+  buildRunProgressReport,
+} from "@/lib/hub-progress";
 import { getCurrentTier } from "@/lib/mastery";
 import { Board, type ReplaySlideAnimation } from "./Board";
 import { DailyArchiveModal } from "./DailyArchiveModal";
@@ -132,6 +136,8 @@ export function LetterpressGame({
   const hasHydratedRef = useRef(false);
   const hubBridgeRef = useRef<HubBridge | null>(null);
   const notifiedBreakPointsRef = useRef<Set<string>>(new Set());
+  const reportedInProgressSeedsRef = useRef<Set<string>>(new Set());
+  const reportedInitialMetaRef = useRef(false);
 
   useEffect(() => {
     const bridge = createHubBridge();
@@ -148,6 +154,14 @@ export function LetterpressGame({
     Boolean(user),
   );
   const activeMetaStats = modeStats[state.variant];
+
+  useEffect(() => {
+    if (reportedInitialMetaRef.current) return;
+    const reports = buildDailyReportsFromLocalMeta(modeStats, { days: 14 });
+    if (reports.length === 0) return;
+    reportedInitialMetaRef.current = true;
+    void hubBridgeRef.current?.reportProgress(reports);
+  }, [modeStats]);
 
   // Advance floating +x score text one item at a time in sync with the 540ms fluid animation
   useEffect(() => {
@@ -273,11 +287,30 @@ export function LetterpressGame({
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     saveGameProgress(state);
+    if (
+      state.mode === "daily" &&
+      state.status === "playing" &&
+      (state.slidesUsed > 0 || state.stampedWords.length > 0) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(state.seed) &&
+      !reportedInProgressSeedsRef.current.has(state.seed)
+    ) {
+      reportedInProgressSeedsRef.current.add(state.seed);
+      void hubBridgeRef.current?.reportProgress({
+        date: state.seed,
+        status: "in-progress",
+        summaryNote: "In progress",
+        updatedAt: new Date().toISOString(),
+      });
+    }
     if (state.status === "full_press" || state.status === "proof_sheet") {
       recordCompletedRun(state);
       const runKey = getRunKey(state);
       if (!notifiedBreakPointsRef.current.has(runKey)) {
         notifiedBreakPointsRef.current.add(runKey);
+        const report = buildRunProgressReport(state, countLockedTiles(state.grid));
+        if (report) {
+          void hubBridgeRef.current?.reportProgress(report);
+        }
         void hubBridgeRef.current?.notifyBreakPoint("round_complete").catch(() => {});
       }
     }
