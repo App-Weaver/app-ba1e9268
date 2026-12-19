@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { LeaderboardView } from "@/components/LeaderboardView";
 import { LetterpressGame } from "@/components/LetterpressGame";
 import { SettingsView } from "@/components/SettingsView";
 import { StatsView } from "@/components/StatsView";
@@ -20,6 +19,32 @@ function parseHref(href: string): ParsedRoute {
     pathname: normalized,
     search: new URLSearchParams(rawQuery),
   };
+}
+
+function HubUnavailableNotice({
+  title,
+  message,
+  onBack,
+}: {
+  title: string;
+  message: string;
+  onBack: () => void;
+}) {
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+      <div className="w-full rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-6 shadow-xs">
+        <h1 className="font-serif text-lg font-bold text-[#231e1a]">{title}</h1>
+        <p className="mt-2 text-sm text-[#5e5145]">{message}</p>
+        <button
+          type="button"
+          onClick={onBack}
+          className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#9e3b24] px-4 py-2 text-sm font-semibold text-[#f4ede2] transition hover:opacity-90"
+        >
+          Back to Board
+        </button>
+      </div>
+    </main>
+  );
 }
 
 export function HubApp() {
@@ -49,7 +74,17 @@ export function HubApp() {
       ) : route.pathname === "/settings" ? (
         <SettingsView user={null} />
       ) : route.pathname === "/leaderboard" ? (
-        <LeaderboardView defaultPlayerName="" />
+        <HubUnavailableNotice
+          title="Public Leaderboard Unavailable Offline"
+          message="Public daily leaderboards require the web backend. Your local scores, medals, and streaks remain saved in Stats on this device."
+          onBack={() => navigate("/")}
+        />
+      ) : route.pathname === "/auth" ? (
+        <HubUnavailableNotice
+          title="Local Play Mode"
+          message="Cloud account sign-in is only available on the web version. Your progress and stats are saved locally on this device."
+          onBack={() => navigate("/")}
+        />
       ) : (
         <LetterpressGame
           key={`${seedParam ?? ""}:${archiveParam ?? ""}`}
