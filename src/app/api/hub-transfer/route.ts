@@ -9,6 +9,38 @@ const MAX_REPORTS = 60;
 const TTL_MINUTES = 10;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CODE_RE = /^[A-Z0-9]{6}$/;
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_MAX_POSTS = 10;
+const RATE_MAX_CLAIMS = 15;
+
+const postAttemptsByIp = new Map<string, number[]>();
+const claimAttemptsByIp = new Map<string, number[]>();
+
+function isRateLimited(
+  req: NextRequest,
+  bucket: Map<string, number[]>,
+  maxAttempts: number,
+): boolean {
+  const ip =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    "unknown";
+  const now = Date.now();
+  const cutoff = now - RATE_WINDOW_MS;
+  const recent = (bucket.get(ip) ?? []).filter((ts) => ts > cutoff);
+  if (recent.length >= maxAttempts) {
+    bucket.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  bucket.set(ip, recent);
+  if (bucket.size > 2000) {
+    for (const [k, v] of bucket.entries()) {
+      if (v.every((ts) => ts <= cutoff)) bucket.delete(k);
+    }
+  }
+  return false;
+}
 
 let transferSchemaReady = false;
 let transferSchemaPromise: Promise<boolean> | null = null;
@@ -58,7 +90,7 @@ function sanitizeMetrics(raw: unknown): GameProgressMetrics | undefined {
   if (typeof obj.solveSeconds === "number" && Number.isFinite(obj.solveSeconds) && obj.solveSeconds >= 0) {
     metrics.solveSeconds = Math.round(obj.solveSeconds);
   }
-  if (typeof obj.score === "number" && Number.isFinite(obj.score) && obj.score >= 0) {
+  if (typeof obj.score === "number" && Number.isFinite(obj.score)) {
     metrics.score = Math.round(obj.score);
   }
   if (typeof obj.hintsUsed === "number" && Number.isFinite(obj.hintsUsed) && obj.hintsUsed >= 0) {
@@ -100,6 +132,13 @@ function sanitizeReport(raw: unknown): GameProgressReport | null {
 }
 
 export async function POST(req: NextRequest) {
+  if (isRateLimited(req, postAttemptsByIp, RATE_MAX_POSTS)) {
+    return NextResponse.json(
+      { ok: false, reason: "rate_limited" },
+      { status: 429, headers: { "Retry-After": "600" } },
+    );
+  }
+
   const sql = getSql();
   if (!sql) {
     return NextResponse.json(
@@ -163,6 +202,13 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  if (isRateLimited(req, claimAttemptsByIp, RATE_MAX_CLAIMS)) {
+    return NextResponse.json(
+      { claimed: false, reason: "rate_limited", reports: [] },
+      { status: 429, headers: { "Retry-After": "600" } },
+    );
+  }
+
   const sql = getSql();
   if (!sql) {
     return NextResponse.json(
