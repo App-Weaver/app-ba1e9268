@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LeaderboardView } from "@/components/LeaderboardView";
 import { LetterpressGame } from "@/components/LetterpressGame";
 import { SettingsView } from "@/components/SettingsView";
-import { StatsView } from "@/components/StatsView";
+import { StatsView, type CloudLedgerRun } from "@/components/StatsView";
 import { ThemeInit } from "@/components/theme-init";
 import {
   createHubBridge,
@@ -77,6 +77,10 @@ export function HubApp() {
     return { pathname: "/", search: initialSearch };
   });
   const [hubSession, setHubSession] = useState<HubAuthSession | null>(null);
+  const embedded = useMemo(() => isEmbeddedInHub(), []);
+  const [authResolved, setAuthResolved] = useState(!embedded);
+  const [cloudRuns, setCloudRuns] = useState<CloudLedgerRun[]>([]);
+  const [dbConfigured, setDbConfigured] = useState(false);
   const bridgeRef = useRef<ReturnType<typeof createHubBridge> | null>(null);
 
   useEffect(() => {
@@ -86,15 +90,23 @@ export function HubApp() {
         if (!active) return;
         setHubAuthToken(session?.accessToken ?? null);
         setHubSession(session);
+        if (!session) {
+          setCloudRuns([]);
+        }
       },
     });
     bridgeRef.current = bridge;
 
-    void bridge.getAuthSession().then((session) => {
-      if (!active) return;
-      setHubAuthToken(session?.accessToken ?? null);
-      setHubSession(session);
-    });
+    void bridge
+      .getAuthSession()
+      .then((session) => {
+        if (!active) return;
+        setHubAuthToken(session?.accessToken ?? null);
+        setHubSession(session);
+      })
+      .finally(() => {
+        if (active) setAuthResolved(true);
+      });
 
     return () => {
       active = false;
@@ -102,6 +114,27 @@ export function HubApp() {
       bridgeRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (route.pathname !== "/stats" || !hubSession || !hasHubApiBackend()) {
+      return;
+    }
+    let active = true;
+    void fetch("/api/runs")
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as { runs?: CloudLedgerRun[]; dbConfigured?: boolean };
+      })
+      .then((data) => {
+        if (!active || !data) return;
+        setCloudRuns(Array.isArray(data.runs) ? data.runs : []);
+        setDbConfigured(Boolean(data.dbConfigured));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [route.pathname, hubSession]);
 
   const navigate = useCallback((href: string) => {
     setRoute(parseHref(href));
@@ -112,10 +145,13 @@ export function HubApp() {
 
   const seedParam = useMemo(() => route.search.get("seed"), [route.search]);
   const archiveParam = useMemo(() => route.search.get("archive"), [route.search]);
-  const embedded = useMemo(() => isEmbeddedInHub(), []);
   const hubUser = hubSession
     ? { name: hubSession.user.name, email: hubSession.user.email }
     : null;
+
+  if (!authResolved) {
+    return null;
+  }
 
   return (
     <HubNavigationProvider value={navigate}>
@@ -124,8 +160,8 @@ export function HubApp() {
         <StatsView
           isSignedIn={Boolean(hubUser)}
           user={hubUser}
-          cloudRuns={[]}
-          dbConfigured={hasHubApiBackend()}
+          cloudRuns={cloudRuns}
+          dbConfigured={dbConfigured || hasHubApiBackend()}
         />
       ) : route.pathname === "/settings" ? (
         <SettingsView user={hubUser} />
