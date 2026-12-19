@@ -13,6 +13,7 @@ export async function ensurePressSchema(): Promise<boolean> {
       user_id TEXT NOT NULL,
       seed TEXT NOT NULL,
       mode TEXT NOT NULL CHECK (mode IN ('daily', 'practice')),
+      difficulty TEXT NOT NULL DEFAULT 'standard' CHECK (difficulty IN ('standard', 'impossible')),
       status TEXT NOT NULL CHECK (status IN ('full_press', 'proof_sheet')),
       locked_tiles INTEGER NOT NULL,
       slides_remaining INTEGER NOT NULL,
@@ -23,8 +24,23 @@ export async function ensurePressSchema(): Promise<boolean> {
       stamped_words JSONB NOT NULL DEFAULT '[]'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE (user_id, seed, mode)
+      UNIQUE (user_id, seed, mode, difficulty)
     )
+  `;
+
+  await sql`
+    ALTER TABLE press_runs
+    ADD COLUMN IF NOT EXISTS difficulty TEXT NOT NULL DEFAULT 'standard'
+  `;
+
+  await sql`
+    ALTER TABLE press_runs
+    DROP CONSTRAINT IF EXISTS press_runs_user_id_seed_mode_key
+  `;
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_press_runs_user_seed_mode_difficulty
+    ON press_runs (user_id, seed, mode, difficulty)
   `;
 
   await sql`

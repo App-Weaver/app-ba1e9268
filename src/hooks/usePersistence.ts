@@ -341,6 +341,7 @@ export function usePersistence(isSignedIn: boolean) {
           body: JSON.stringify({
             seed: state.seed,
             mode: state.mode,
+            difficulty: variant,
             status: state.status,
             lockedTiles,
             slidesRemaining: state.slidesRemaining,
