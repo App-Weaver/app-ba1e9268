@@ -5,7 +5,14 @@ import Link from "next/link";
 import { ArrowLeft, BarChart3, Calendar, Send, Trophy } from "lucide-react";
 import { getLocalDateSeed } from "@/engine/generator";
 import type { GameVariant } from "@/engine/types";
-import { loadSavedPlayerName, readLocalMeta, savePlayerName } from "@/hooks/usePersistence";
+import {
+  getCompletedRunKey,
+  loadSavedPlayerName,
+  readAutoPostedMap,
+  readLocalMeta,
+  saveAutoPostedEntry,
+  savePlayerName,
+} from "@/hooks/usePersistence";
 import type { CompletedRunSummary, GolfMedal } from "@/lib/mastery";
 
 interface LeaderboardEntry {
@@ -43,6 +50,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
   const [loading, setLoading] = useState(true);
   const [playerName, setPlayerName] = useState("");
   const [localRuns, setLocalRuns] = useState<CompletedRunSummary[]>([]);
+  const [postedRuns, setPostedRuns] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
 
@@ -53,6 +61,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
       const savedName = loadSavedPlayerName() || defaultPlayerName;
       setPlayerName(savedName);
       setLocalRuns(readLocalMeta(variant).recentRuns);
+      setPostedRuns(readAutoPostedMap());
     });
     return () => {
       active = false;
@@ -97,6 +106,12 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
     return [...localRuns].sort((a, b) => b.score - a.score || a.slidesUsed - b.slidesUsed)[0];
   }, [localRuns]);
 
+  const bestLocalRunKey = useMemo(
+    () => (bestLocalRun ? getCompletedRunKey(bestLocalRun) : null),
+    [bestLocalRun],
+  );
+  const bestRunPostedAs = bestLocalRunKey ? postedRuns[bestLocalRunKey] ?? null : null;
+
   async function handleQuickSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = playerName.trim();
@@ -104,9 +119,13 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
       setSubmitMessage("Enter your name first (no login required).");
       return;
     }
-    if (!bestLocalRun) {
+    if (!bestLocalRun || bestRunPostedAs) {
       savePlayerName(trimmed);
-      setSubmitMessage(`Saved as ${trimmed}! Future Daily puzzles will auto-post.`);
+      setSubmitMessage(
+        bestRunPostedAs
+          ? `Saved as ${trimmed}! Your best run is already on the leaderboard.`
+          : `Saved as ${trimmed}! Future Daily puzzles will auto-post.`,
+      );
       return;
     }
     setSubmitting(true);
@@ -130,11 +149,19 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
         }),
       });
       const data = (await res.json().catch(() => null)) as
-        | { ok: true }
+        | { ok: true; duplicate?: boolean }
         | { ok: false; message?: string }
         | null;
       if (data?.ok) {
-        setSubmitMessage(`Posted ${bestLocalRun.score} pts as ${trimmed}!`);
+        if (bestLocalRunKey) {
+          saveAutoPostedEntry(bestLocalRunKey, trimmed);
+          setPostedRuns((prev) => ({ ...prev, [bestLocalRunKey]: trimmed }));
+        }
+        setSubmitMessage(
+          data.duplicate
+            ? `Already posted ${bestLocalRun.score} pts as ${trimmed}.`
+            : `Posted ${bestLocalRun.score} pts as ${trimmed}!`,
+        );
         const refreshed = await loadEntries(scope, variant);
         setEntries(refreshed);
       } else {
@@ -208,9 +235,16 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#9e3b24] px-3.5 text-xs font-bold text-white transition hover:bg-[#87311d] active:scale-95 disabled:opacity-45"
           >
             <Send className="h-3.5 w-3.5" />
-            <span>{submitting ? "Posting…" : bestLocalRun ? "Post" : "Save Name"}</span>
+            <span>
+              {submitting ? "Posting…" : bestLocalRun && !bestRunPostedAs ? "Post" : "Save Name"}
+            </span>
           </button>
         </div>
+        {bestRunPostedAs && (
+          <p className="mt-1.5 text-[11px] text-[#7c6d5f]">
+            Best local run already posted as {bestRunPostedAs}.
+          </p>
+        )}
         {!bestLocalRun && (
           <p className="mt-1.5 text-[11px] text-[#7c6d5f]">
             Save your name now and future Daily puzzles will auto-post when you finish.

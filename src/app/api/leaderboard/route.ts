@@ -212,6 +212,100 @@ export async function POST(request: Request) {
     const sql = getSql();
 
     if (ready && sql) {
+      const existingRows = (await sql`
+        SELECT
+          id,
+          player_name,
+          seed,
+          mode,
+          difficulty,
+          medal,
+          score,
+          slides_used,
+          par_slides,
+          locked_tiles,
+          intersections,
+          created_at
+        FROM leaderboard_entries
+        WHERE LOWER(player_name) = LOWER(${playerName})
+          AND seed = ${seed}
+          AND mode = ${mode}
+          AND difficulty = ${difficulty}
+        ORDER BY score DESC, slides_used ASC, created_at ASC
+        LIMIT 1
+      `) as Record<string, unknown>[];
+
+      const existingRow = existingRows[0];
+      if (existingRow) {
+        const existingId = Number(existingRow.id ?? 0);
+        const existingScore = Number(existingRow.score ?? 0);
+        const existingSlides = Number(existingRow.slides_used ?? 0);
+        const isBetter =
+          score > existingScore || (score === existingScore && slidesUsed < existingSlides);
+
+        if (!isBetter) {
+          const existingEntry: LeaderboardEntry = {
+            id: existingId,
+            playerName: String(existingRow.player_name ?? playerName),
+            seed: String(existingRow.seed ?? seed),
+            mode: existingRow.mode === "practice" ? "practice" : "daily",
+            difficulty: String(existingRow.difficulty ?? difficulty),
+            medal:
+              existingRow.medal === "gold" || existingRow.medal === "silver"
+                ? existingRow.medal
+                : "bronze",
+            score: existingScore,
+            slidesUsed: existingSlides,
+            parSlides: Number(existingRow.par_slides ?? parSlides),
+            lockedTiles: Number(existingRow.locked_tiles ?? lockedTiles),
+            intersections: Number(existingRow.intersections ?? intersections),
+            createdAt:
+              existingRow.created_at instanceof Date
+                ? existingRow.created_at.toISOString()
+                : String(existingRow.created_at ?? new Date().toISOString()),
+          };
+          return NextResponse.json(
+            { ok: true, entry: existingEntry, duplicate: true, storage: "database" },
+            { status: 200 },
+          );
+        }
+
+        const updated = (await sql`
+          UPDATE leaderboard_entries
+          SET
+            player_name = ${playerName},
+            medal = ${medal},
+            score = ${score},
+            slides_used = ${slidesUsed},
+            par_slides = ${parSlides},
+            locked_tiles = ${lockedTiles},
+            intersections = ${intersections},
+            created_at = NOW()
+          WHERE id = ${existingId}
+          RETURNING id, created_at
+        `) as Record<string, unknown>[];
+
+        const updatedRow = updated[0];
+        const entry: LeaderboardEntry = {
+          id: Number(updatedRow?.id ?? existingId),
+          playerName,
+          seed,
+          mode,
+          difficulty,
+          medal,
+          score,
+          slidesUsed,
+          parSlides,
+          lockedTiles,
+          intersections,
+          createdAt:
+            updatedRow?.created_at instanceof Date
+              ? updatedRow.created_at.toISOString()
+              : new Date().toISOString(),
+        };
+        return NextResponse.json({ ok: true, entry, storage: "database" }, { status: 200 });
+      }
+
       const inserted = (await sql`
         INSERT INTO leaderboard_entries (
           player_name,
@@ -262,6 +356,39 @@ export async function POST(request: Request) {
     }
   } catch (err) {
     console.error("Failed to insert leaderboard entry:", err);
+  }
+
+  const normalizedName = playerName.toLowerCase();
+  const existingMemIdx = memoryLeaderboard.findIndex(
+    (e) =>
+      e.playerName.toLowerCase() === normalizedName &&
+      e.seed === seed &&
+      e.mode === mode &&
+      e.difficulty === difficulty,
+  );
+  if (existingMemIdx >= 0) {
+    const existing = memoryLeaderboard[existingMemIdx];
+    const isBetter =
+      score > existing.score || (score === existing.score && slidesUsed < existing.slidesUsed);
+    if (!isBetter) {
+      return NextResponse.json(
+        { ok: true, entry: existing, duplicate: true, storage: "memory" },
+        { status: 200 },
+      );
+    }
+    const updatedEntry: LeaderboardEntry = {
+      ...existing,
+      playerName,
+      medal,
+      score,
+      slidesUsed,
+      parSlides,
+      lockedTiles,
+      intersections,
+      createdAt: new Date().toISOString(),
+    };
+    memoryLeaderboard[existingMemIdx] = updatedEntry;
+    return NextResponse.json({ ok: true, entry: updatedEntry, storage: "memory" }, { status: 200 });
   }
 
   const entry: LeaderboardEntry = {
