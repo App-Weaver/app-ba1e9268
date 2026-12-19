@@ -29,6 +29,8 @@ import {
   type GolfMedal,
   type PerModeMetaStats,
 } from "@/lib/mastery";
+import { buildDailyReportsFromLocalMeta } from "@/lib/hub-progress";
+import { HubTransferCard } from "./HubTransferCard";
 
 export interface CloudLedgerRun {
   id: number;
@@ -520,6 +522,8 @@ export function StatsView({
           </div>
         )}
       </section>
+
+      <HubTransferCard reports={buildDailyReportsFromLocalMeta(allStats, { days: 60 })} />
     </main>
   );
 }
