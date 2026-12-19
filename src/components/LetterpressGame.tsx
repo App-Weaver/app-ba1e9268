@@ -36,6 +36,7 @@ import {
   usePersistence,
 } from "@/hooks/usePersistence";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
+import { createHubBridge, isEmbeddedInHub, type HubBridge } from "@/lib/hub-bridge";
 import { getCurrentTier } from "@/lib/mastery";
 import { Board, type ReplaySlideAnimation } from "./Board";
 import { DailyArchiveModal } from "./DailyArchiveModal";
@@ -129,6 +130,17 @@ export function LetterpressGame({
   const feedbackTimerRef = useRef<number | null>(null);
   const replayCommitTimerRef = useRef<number | null>(null);
   const hasHydratedRef = useRef(false);
+  const hubBridgeRef = useRef<HubBridge | null>(null);
+  const notifiedBreakPointsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const bridge = createHubBridge();
+    hubBridgeRef.current = bridge;
+    return () => {
+      bridge.destroy();
+      hubBridgeRef.current = null;
+    };
+  }, []);
 
   const audio = useAudioHaptics();
   const { canInstall, isStandalone, promptInstall } = usePwaInstall();
@@ -148,7 +160,7 @@ export function LetterpressGame({
 
   // Prompt to install the standalone PWA once the player has solved 5 puzzles
   useEffect(() => {
-    if (isStandalone || showProofSheet || showTutorial) return;
+    if (isStandalone || isEmbeddedInHub() || showProofSheet || showTutorial) return;
     if (totalRunsAllModes < 5) return;
     let active = true;
     queueMicrotask(() => {
@@ -227,6 +239,9 @@ export function LetterpressGame({
       const saved = loadSavedGame(resolvedSeed, initialMode, "standard");
       hasHydratedRef.current = true;
       if (saved) {
+        if (saved.status === "full_press" || saved.status === "proof_sheet") {
+          notifiedBreakPointsRef.current.add(getRunKey(saved));
+        }
         setState(saved);
       }
       // Show visual tutorial once for brand-new players (never block deterministic test-* seeds)
@@ -260,6 +275,11 @@ export function LetterpressGame({
     saveGameProgress(state);
     if (state.status === "full_press" || state.status === "proof_sheet") {
       recordCompletedRun(state);
+      const runKey = getRunKey(state);
+      if (!notifiedBreakPointsRef.current.has(runKey)) {
+        notifiedBreakPointsRef.current.add(runKey);
+        void hubBridgeRef.current?.notifyBreakPoint("round_complete").catch(() => {});
+      }
     }
   }, [state, recordCompletedRun]);
 
