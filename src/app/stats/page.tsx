@@ -19,7 +19,7 @@ export default async function StatsPage() {
       try {
         await ensurePressSchema();
         cloudRuns = (await sql`
-          SELECT id, seed, mode, status, locked_tiles, slides_remaining, par_slides,
+          SELECT id, seed, mode, difficulty, status, locked_tiles, slides_remaining, par_slides,
                  score, intersections, share_grid, updated_at
           FROM press_runs
           WHERE user_id = ${session.user.id}
