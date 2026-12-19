@@ -13,22 +13,8 @@ import {
   saveAutoPostedEntry,
   savePlayerName,
 } from "@/hooks/usePersistence";
+import { limitTopScoresPerPlayer, type LeaderboardEntry } from "@/lib/leaderboard";
 import type { CompletedRunSummary, GolfMedal } from "@/lib/mastery";
-
-interface LeaderboardEntry {
-  id: number;
-  playerName: string;
-  seed: string;
-  mode: "daily" | "practice";
-  difficulty: string;
-  medal: GolfMedal;
-  score: number;
-  slidesUsed: number;
-  parSlides: number;
-  lockedTiles: number;
-  intersections: number;
-  createdAt: string;
-}
 
 interface LeaderboardViewProps {
   defaultPlayerName: string;
@@ -78,7 +64,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
       const data = (await res.json().catch(() => null)) as
         | { ok: true; entries: LeaderboardEntry[] }
         | null;
-      return data?.ok ? data.entries : [];
+      return data?.ok ? limitTopScoresPerPlayer(data.entries) : [];
     },
     [todaySeed],
   );
@@ -201,7 +187,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
         </div>
         <h1 className="mt-0.5 font-serif text-2xl font-bold tracking-tight">Top Pressmen</h1>
         <p className="mt-0.5 text-xs text-[#6d5f52]">
-          Enter your name to post a run — no login required.
+          Shows up to the top 3 scores per player. Enter your name to post a run — no login required.
         </p>
       </header>
 

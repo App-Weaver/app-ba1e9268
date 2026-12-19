@@ -658,4 +658,38 @@ test.describe("Letterpress Lock Mobile E2E (390x844)", () => {
     await openDefsButton.click();
     await expect(page.getByRole("dialog", { name: "Crossword Clues & Definitions" })).toBeVisible();
   });
+
+  test("leaderboard only shows the top 3 scores from each user", async ({ page, request }) => {
+    const scores = [1200, 2400, 1800, 950, 2100];
+    for (let i = 0; i < scores.length; i += 1) {
+      const res = await request.post("/api/leaderboard", {
+        data: {
+          playerName: "TopThreeTester",
+          seed: `top3-seed-${i}`,
+          mode: "practice",
+          difficulty: "standard",
+          medal: "gold",
+          score: scores[i],
+          slidesUsed: 10 + i,
+          parSlides: 15,
+          lockedTiles: 25,
+          intersections: 3,
+        },
+      });
+      expect(res.ok()).toBe(true);
+    }
+
+    await page.goto("/leaderboard");
+    await page.getByTestId("leaderboard-tab-practice").click();
+    const list = page.getByTestId("leaderboard-list");
+    await expect(list).toContainText("TopThreeTester");
+
+    const testerRows = list.locator("li", { hasText: "TopThreeTester" });
+    await expect(testerRows).toHaveCount(3);
+    await expect(testerRows.nth(0)).toContainText("2400");
+    await expect(testerRows.nth(1)).toContainText("2100");
+    await expect(testerRows.nth(2)).toContainText("1800");
+    await expect(list).not.toContainText("1200");
+    await expect(list).not.toContainText("950");
+  });
 });

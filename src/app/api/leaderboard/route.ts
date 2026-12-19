@@ -1,35 +1,17 @@
 import { NextResponse } from "next/server";
 import { getSql } from "@/lib/db";
+import {
+  limitTopScoresPerPlayer,
+  MAX_SCORES_PER_PLAYER,
+  type LeaderboardEntry,
+} from "@/lib/leaderboard";
 import { ensurePressSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
 
-export interface LeaderboardEntry {
-  id: number;
-  playerName: string;
-  seed: string;
-  mode: "daily" | "practice";
-  difficulty: string;
-  medal: "gold" | "silver" | "bronze";
-  score: number;
-  slidesUsed: number;
-  parSlides: number;
-  lockedTiles: number;
-  intersections: number;
-  createdAt: string;
-}
-
 // In-memory fallback used only when DATABASE_URL is not configured (e.g. local dev / offline E2E)
 const memoryLeaderboard: LeaderboardEntry[] = [];
 let memoryNextId = 1;
-
-function sortEntries(entries: LeaderboardEntry[]): LeaderboardEntry[] {
-  return [...entries].sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    if (a.slidesUsed !== b.slidesUsed) return a.slidesUsed - b.slidesUsed;
-    return a.createdAt.localeCompare(b.createdAt);
-  });
-}
 
 function sanitizePlayerName(raw: unknown): string {
   if (typeof raw !== "string") return "";
@@ -52,6 +34,31 @@ export async function GET(request: Request) {
       let rows: Record<string, unknown>[];
       if (scope === "daily" && seed) {
         rows = (await sql`
+          WITH ranked AS (
+            SELECT
+              id,
+              player_name,
+              seed,
+              mode,
+              difficulty,
+              medal,
+              score,
+              slides_used,
+              par_slides,
+              locked_tiles,
+              intersections,
+              created_at,
+              ROW_NUMBER() OVER (
+                PARTITION BY LOWER(TRIM(player_name))
+                ORDER BY score DESC, slides_used ASC, created_at ASC, id ASC
+              ) AS user_rank
+            FROM leaderboard_entries
+            WHERE mode = 'daily'
+              AND seed = ${seed}
+              AND (${variant}::text IS NULL
+                OR (${variant} = 'impossible' AND difficulty = 'impossible')
+                OR (${variant} = 'standard' AND difficulty <> 'impossible'))
+          )
           SELECT
             id,
             player_name,
@@ -65,17 +72,37 @@ export async function GET(request: Request) {
             locked_tiles,
             intersections,
             created_at
-          FROM leaderboard_entries
-          WHERE mode = 'daily'
-            AND seed = ${seed}
-            AND (${variant}::text IS NULL
-              OR (${variant} = 'impossible' AND difficulty = 'impossible')
-              OR (${variant} = 'standard' AND difficulty <> 'impossible'))
-          ORDER BY score DESC, slides_used ASC, created_at ASC
+          FROM ranked
+          WHERE user_rank <= ${MAX_SCORES_PER_PLAYER}
+          ORDER BY score DESC, slides_used ASC, created_at ASC, id ASC
           LIMIT 50
         `) as Record<string, unknown>[];
       } else if (scope === "practice") {
         rows = (await sql`
+          WITH ranked AS (
+            SELECT
+              id,
+              player_name,
+              seed,
+              mode,
+              difficulty,
+              medal,
+              score,
+              slides_used,
+              par_slides,
+              locked_tiles,
+              intersections,
+              created_at,
+              ROW_NUMBER() OVER (
+                PARTITION BY LOWER(TRIM(player_name))
+                ORDER BY score DESC, slides_used ASC, created_at ASC, id ASC
+              ) AS user_rank
+            FROM leaderboard_entries
+            WHERE mode = 'practice'
+              AND (${variant}::text IS NULL
+                OR (${variant} = 'impossible' AND difficulty = 'impossible')
+                OR (${variant} = 'standard' AND difficulty <> 'impossible'))
+          )
           SELECT
             id,
             player_name,
@@ -89,16 +116,36 @@ export async function GET(request: Request) {
             locked_tiles,
             intersections,
             created_at
-          FROM leaderboard_entries
-          WHERE mode = 'practice'
-            AND (${variant}::text IS NULL
-              OR (${variant} = 'impossible' AND difficulty = 'impossible')
-              OR (${variant} = 'standard' AND difficulty <> 'impossible'))
-          ORDER BY score DESC, slides_used ASC, created_at ASC
+          FROM ranked
+          WHERE user_rank <= ${MAX_SCORES_PER_PLAYER}
+          ORDER BY score DESC, slides_used ASC, created_at ASC, id ASC
           LIMIT 50
         `) as Record<string, unknown>[];
       } else {
         rows = (await sql`
+          WITH ranked AS (
+            SELECT
+              id,
+              player_name,
+              seed,
+              mode,
+              difficulty,
+              medal,
+              score,
+              slides_used,
+              par_slides,
+              locked_tiles,
+              intersections,
+              created_at,
+              ROW_NUMBER() OVER (
+                PARTITION BY LOWER(TRIM(player_name))
+                ORDER BY score DESC, slides_used ASC, created_at ASC, id ASC
+              ) AS user_rank
+            FROM leaderboard_entries
+            WHERE (${variant}::text IS NULL
+              OR (${variant} = 'impossible' AND difficulty = 'impossible')
+              OR (${variant} = 'standard' AND difficulty <> 'impossible'))
+          )
           SELECT
             id,
             player_name,
@@ -112,11 +159,9 @@ export async function GET(request: Request) {
             locked_tiles,
             intersections,
             created_at
-          FROM leaderboard_entries
-          WHERE (${variant}::text IS NULL
-            OR (${variant} = 'impossible' AND difficulty = 'impossible')
-            OR (${variant} = 'standard' AND difficulty <> 'impossible'))
-          ORDER BY score DESC, slides_used ASC, created_at ASC
+          FROM ranked
+          WHERE user_rank <= ${MAX_SCORES_PER_PLAYER}
+          ORDER BY score DESC, slides_used ASC, created_at ASC, id ASC
           LIMIT 50
         `) as Record<string, unknown>[];
       }
@@ -162,7 +207,7 @@ export async function GET(request: Request) {
   }
   return NextResponse.json({
     ok: true,
-    entries: sortEntries(filtered).slice(0, 50),
+    entries: limitTopScoresPerPlayer(filtered, MAX_SCORES_PER_PLAYER).slice(0, 50),
     storage: "memory",
   });
 }
