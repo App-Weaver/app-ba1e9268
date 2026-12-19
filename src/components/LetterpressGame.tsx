@@ -239,6 +239,9 @@ export function LetterpressGame({
       const saved = loadSavedGame(resolvedSeed, initialMode, "standard");
       hasHydratedRef.current = true;
       if (saved) {
+        if (saved.status === "full_press" || saved.status === "proof_sheet") {
+          notifiedBreakPointsRef.current.add(getRunKey(saved));
+        }
         setState(saved);
       }
       // Show visual tutorial once for brand-new players (never block deterministic test-* seeds)
