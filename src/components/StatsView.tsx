@@ -34,6 +34,7 @@ export interface CloudLedgerRun {
   id: number;
   seed: string;
   mode: "daily" | "practice";
+  difficulty?: "standard" | "impossible";
   status: "full_press" | "proof_sheet";
   locked_tiles: number;
   slides_remaining: number;
@@ -116,7 +117,7 @@ export function StatsView({
           playerName: name,
           seed: run.seed,
           mode: run.mode,
-          difficulty: "standard",
+          difficulty: run.difficulty === "impossible" ? "impossible" : "standard",
           medal,
           score: run.score,
           slidesUsed,

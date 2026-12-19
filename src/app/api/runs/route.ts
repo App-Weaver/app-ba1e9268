@@ -8,6 +8,7 @@ interface RunRow {
   id: number;
   seed: string;
   mode: "daily" | "practice";
+  difficulty: "standard" | "impossible";
   status: "full_press" | "proof_sheet";
   locked_tiles: number;
   slides_remaining: number;
@@ -33,7 +34,7 @@ export async function GET() {
   try {
     await ensurePressSchema();
     const rows = (await sql`
-      SELECT id, seed, mode, status, locked_tiles, slides_remaining, par_slides,
+      SELECT id, seed, mode, difficulty, status, locked_tiles, slides_remaining, par_slides,
              score, intersections, share_grid, stamped_words, updated_at
       FROM press_runs
       WHERE user_id = ${session.user.id}
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     seed?: unknown;
     mode?: unknown;
+    difficulty?: unknown;
     status?: unknown;
     lockedTiles?: unknown;
     slidesRemaining?: unknown;
@@ -103,6 +105,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid run payload." }, { status: 400 });
   }
 
+  const difficulty = body.difficulty === "impossible" ? "impossible" : "standard";
+
   const words = Array.isArray(body.stampedWords)
     ? body.stampedWords.filter((w): w is string => typeof w === "string").slice(0, 30)
     : [];
@@ -111,13 +115,14 @@ export async function POST(request: Request) {
     await ensurePressSchema();
     await sql`
       INSERT INTO press_runs (
-        user_id, seed, mode, status, locked_tiles, slides_remaining,
+        user_id, seed, mode, difficulty, status, locked_tiles, slides_remaining,
         par_slides, score, intersections, share_grid, stamped_words, updated_at
       )
       VALUES (
         ${session.user.id},
         ${body.seed},
         ${body.mode},
+        ${difficulty},
         ${body.status},
         ${Math.max(0, Math.min(25, Math.round(body.lockedTiles)))},
         ${Math.max(0, Math.min(99, Math.round(body.slidesRemaining)))},
@@ -128,7 +133,7 @@ export async function POST(request: Request) {
         ${JSON.stringify(words)}::jsonb,
         NOW()
       )
-      ON CONFLICT (user_id, seed, mode) DO UPDATE SET
+      ON CONFLICT (user_id, seed, mode, difficulty) DO UPDATE SET
         status = CASE
           WHEN EXCLUDED.status = 'full_press' THEN 'full_press'
           ELSE press_runs.status
