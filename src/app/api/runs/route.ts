@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth/server";
+import { getServerSession, getSessionUserIds } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
 import { EMPTY_META_STATS, type PressMetaStats } from "@/lib/mastery";
 import { ensurePressSchema } from "@/lib/schema";
@@ -33,14 +33,40 @@ export async function GET() {
 
   try {
     await ensurePressSchema();
-    const rows = (await sql`
-      SELECT id, seed, mode, difficulty, status, locked_tiles, slides_remaining, par_slides,
-             score, intersections, share_grid, stamped_words, updated_at
-      FROM press_runs
-      WHERE user_id = ${session.user.id}
-      ORDER BY updated_at DESC
-      LIMIT 40
-    `) as unknown as RunRow[];
+    const userIds = getSessionUserIds(session);
+    const rawRows = (
+      userIds.length === 1
+        ? await sql`
+            SELECT id, seed, mode, difficulty, status, locked_tiles, slides_remaining, par_slides,
+                   score, intersections, share_grid, stamped_words, updated_at
+            FROM press_runs
+            WHERE user_id = ${userIds[0]}
+            ORDER BY updated_at DESC
+            LIMIT 40
+          `
+        : await sql`
+            SELECT id, seed, mode, difficulty, status, locked_tiles, slides_remaining, par_slides,
+                   score, intersections, share_grid, stamped_words, updated_at
+            FROM press_runs
+            WHERE user_id = ANY(${userIds})
+            ORDER BY updated_at DESC
+            LIMIT 80
+          `
+    ) as unknown as RunRow[];
+
+    const deduped = new Map<string, RunRow>();
+    for (const row of rawRows) {
+      const key = `${row.seed}:${row.mode}:${row.difficulty}`;
+      const existing = deduped.get(key);
+      if (
+        !existing ||
+        (row.status === "full_press" && existing.status !== "full_press") ||
+        (row.status === existing.status && Number(row.score || 0) > Number(existing.score || 0))
+      ) {
+        deduped.set(key, row);
+      }
+    }
+    const rows = Array.from(deduped.values()).slice(0, 40);
 
     const completedDailySeeds = rows
       .filter((r) => r.mode === "daily")

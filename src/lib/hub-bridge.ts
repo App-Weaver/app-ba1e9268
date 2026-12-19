@@ -1,3 +1,11 @@
+import type {
+  GameProgressMetrics,
+  GameProgressReport,
+  GameProgressStatus,
+} from "@/lib/hub-progress";
+
+export type { GameProgressMetrics, GameProgressReport, GameProgressStatus };
+
 export const BRIDGE_CHANNEL = "GAME_HUB_BRIDGE_V1" as const;
 export const LIFECYCLE_CHANNEL = "GAME_HUB_LIFECYCLE_V1" as const;
 export const AUTH_CHANNEL = "GAME_HUB_AUTH_V1" as const;
@@ -38,6 +46,7 @@ export interface HubBridge {
   isRewardedAdReady(placement: AdPlacement): Promise<boolean>;
   requestRewardedAd(placement: AdPlacement): Promise<RewardedAdResult>;
   notifyBreakPoint(reason: BreakPointReason): Promise<void>;
+  reportProgress(reports: GameProgressReport | GameProgressReport[]): Promise<void>;
   exitToHub(): void;
   destroy(): void;
 }
@@ -164,6 +173,9 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
       async notifyBreakPoint() {
         // Standalone web no-op
       },
+      async reportProgress() {
+        // Standalone web no-op
+      },
       exitToHub() {
         if (typeof window !== "undefined") {
           window.history.back();
@@ -259,6 +271,11 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
       sendRpc<RewardedAdResult>("requestRewardedAd", { placement }, REWARDED_AD_TIMEOUT_MS),
     notifyBreakPoint: (reason) =>
       sendRpc<void>("notifyBreakPoint", { reason }, QUERY_TIMEOUT_MS),
+    reportProgress: (input) => {
+      const reports = Array.isArray(input) ? input : [input];
+      if (reports.length === 0) return Promise.resolve();
+      return sendRpc<void>("reportProgress", { reports }, QUERY_TIMEOUT_MS).catch(() => {});
+    },
     exitToHub() {
       if (destroyed) return;
       window.parent.postMessage(
