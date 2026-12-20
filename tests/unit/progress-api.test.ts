@@ -1,7 +1,7 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/progress/route";
-import { createGameState } from "@/engine/engine";
+import { createGameState, finishProofSheet } from "@/engine/engine";
 import { generateBoard } from "@/engine/generator";
 
 const mocks = vi.hoisted(() => ({
@@ -128,6 +128,23 @@ describe("/api/progress", () => {
       type: "checkpoint", key: ["daily", "standard", "test-progress"], baseRevision: 0,
       rank: 0, score: 0, snapshot,
     });
+  });
+
+  it("rejects finished checkpoints with missing move counts or invalid undo entries", async () => {
+    neonCookie();
+    mocks.getSql.mockReturnValue(mocks.sql);
+    mocks.saveProgress.mockResolvedValue({ outcome: "saved" });
+    const snapshot = finishProofSheet(createGameState(generateBoard("test-progress")));
+    const mutation = { type: "checkpoint", baseRevision: 1, snapshot };
+    for (const overrides of [
+      { slidesUsed: undefined }, { slidesRemaining: undefined }, { parSlides: undefined },
+      { history: [null] }, { history: [{}] },
+    ]) {
+      expect((await POST(request({}, { ...mutation, snapshot: { ...snapshot, ...overrides } }))).status).toBe(400);
+    }
+    expect(mocks.saveProgress).not.toHaveBeenCalled();
+    expect((await POST(request({}, mutation))).status).toBe(200);
+    expect(mocks.saveProgress).toHaveBeenCalledOnce();
   });
 
   it("rejects invalid input and returns 409 for stale field changes", async () => {

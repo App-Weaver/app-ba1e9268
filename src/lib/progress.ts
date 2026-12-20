@@ -51,6 +51,23 @@ function tile(value: unknown): boolean {
     Array.isArray(value.lockedAxes) && value.lockedAxes.every((axis) => axis === "row" || axis === "col");
 }
 
+function gameStatus(value: unknown): value is GameState["status"] {
+  return value === "playing" || value === "final_stamp" || value === "full_press" || value === "proof_sheet";
+}
+
+function slideCounts(value: Record<string, unknown>): boolean {
+  return integer(value.slidesUsed) && integer(value.slidesRemaining);
+}
+
+function historySnapshot(value: unknown): boolean {
+  return record(value) && grid(value.grid, tile) && gameStatus(value.status) &&
+    integer(value.score, -2_147_483_648) && slideCounts(value) &&
+    Array.isArray(value.stampedWords) && integer(value.totalIntersections) &&
+    integer(value.stampCombo) && integer(value.baseScoreTotal) &&
+    integer(value.crossBonusTotal) && integer(value.comboBonusTotal) &&
+    (value.nudgesUsed === undefined || integer(value.nudgesUsed));
+}
+
 function parseField(value: unknown): Field | null {
   if (!record(value)) return null;
   const { scope, key } = value;
@@ -83,12 +100,13 @@ export function parseProgressMutation(value: unknown): ProgressMutation | null {
     const snapshot = value.snapshot;
     const key = boardKey(snapshot);
     const { status, score } = snapshot;
-    if (!key || !integer(score, -2_147_483_648) ||
-        (status !== "full_press" && status !== "proof_sheet" && status !== "playing" && status !== "final_stamp") ||
+    if (!key || !gameStatus(status) || !integer(score, -2_147_483_648) ||
+        !integer(snapshot.parSlides, 1) || !slideCounts(snapshot) ||
         !grid(snapshot.grid, tile) || !grid(snapshot.initialGrid, tile) ||
         !grid(snapshot.solutionGrid, (letter) => typeof letter === "string") ||
         !Array.isArray(snapshot.inverseMoves) || !Array.isArray(snapshot.validWords) ||
-        !Array.isArray(snapshot.stampedWords) || !Array.isArray(snapshot.history)) return null;
+        !Array.isArray(snapshot.stampedWords) || !Array.isArray(snapshot.history) ||
+        !snapshot.history.every(historySnapshot)) return null;
     const rank = status === "full_press" ? 2 : status === "proof_sheet" ? 1 : 0;
     return { type: value.type, key, baseRevision: value.baseRevision, snapshot, rank, score };
   }
