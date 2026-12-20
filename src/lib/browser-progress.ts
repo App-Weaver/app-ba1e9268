@@ -29,7 +29,7 @@ export function browserProgress() {
 export function activateProgress(scopeId: string) {
   scope = scopeId;
   const store = browserProgress();
-  if (store && !store.read(guestScope).claim) {
+  if (store && (!store.read(guestScope).claim || store.isClaimPending(scopeId))) {
     try {
       const key = "letterpress_legacy_source_v1";
       let sourceId = window.localStorage.getItem(key);

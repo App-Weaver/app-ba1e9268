@@ -117,22 +117,22 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
   }
   function importLegacy(source: Record<string, string>, mutations: ProgressMutation[], persist = true) {
     const guest = read(guestScope);
-    if (guest.claim || !Object.keys(source).length) return;
+    if (!Object.keys(source).length) return;
     guest.legacy = { ...guest.legacy, ...source };
     for (const mutation of mutations) {
       const key = mutationKey(mutation);
       guest.pending[key] ??= { mutation, imported: true };
     }
     legacyHistory = [];
-    if (!persist || !write(guestScope, guest)) {
+    if (guest.claim || !persist || !write(guestScope, guest)) {
       legacyHistory = mutations.filter((mutation) => mutation.type === "completion" ||
         (mutation.type === "field" && mutation.field.scope === "legacyBaseline"));
     }
   }
   function canClaim() {
     const guest = read(guestScope);
-    return !guest.claim && values(guestScope).some((mutation) =>
-      mutation.type === "field" || !mutation.key[2].startsWith("test-"));
+    return !guest.claim && (legacyHistory.length > 0 || values(guestScope).some((mutation) =>
+      mutation.type === "field" || !mutation.key[2].startsWith("test-")));
   }
   function isClaimPending(scope: string) {
     const guest = read(guestScope);
@@ -151,7 +151,9 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
       guest.claimScope = scope;
       if (!write(guestScope, guest)) return false;
     }
-    for (const [key, entry] of Object.entries(guest.pending)) {
+    const pending: Record<string, Pending> = Object.fromEntries(legacyHistory.map((mutation) =>
+      [mutationKey(mutation), { mutation, imported: true }]));
+    for (const [key, entry] of Object.entries({ ...pending, ...guest.pending })) {
       if (entry.mutation.type !== "field" && entry.mutation.key[2].startsWith("test-")) continue;
       const existing = account.pending[key];
       if (existing && entry.mutation.type === "checkpoint" && existing.mutation.type === "checkpoint" &&

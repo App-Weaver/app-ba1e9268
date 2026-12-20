@@ -251,7 +251,7 @@ describe("offline progress client", () => {
     expect(store.getPracticeSeed(guestScope, "impossible")).toBeNull();
   });
 
-  it("displays legacy history when the guest profile cannot be written without exposing or importing it into an account", async () => {
+  it("displays legacy history when the guest profile cannot be written and transfers it only on explicit claim", async () => {
     const disk = new MemoryStorage();
     const seed = "2026-12-21";
     const raw = JSON.stringify({
@@ -288,9 +288,23 @@ describe("offline progress client", () => {
 
     quota.mockRestore();
     await store.sync(account, async () => blank());
-    expect(store.claim(account, account)).toBe(true);
-    expect(store.history(guestScope)).toEqual([]);
-    expect(store.history(account)).toEqual([completion]);
+    expect(store.history(account)).toEqual([]);
+    const setItem = disk.setItem.bind(disk);
+    const accountQuota = vi.spyOn(disk, "setItem").mockImplementation((key, value) => {
+      if (key === progressPrefix + account) throw new DOMException("Storage full", "QuotaExceededError");
+      setItem(key, value);
+    });
+    expect(store.claim(account, account)).toBe(false);
+    expect(store.isClaimPending(account)).toBe(true);
+    accountQuota.mockRestore();
+
+    const reloaded = createProgressStore(disk);
+    reloaded.importLegacy(source, mutations);
+    expect(reloaded.history(account)).toEqual([]);
+    expect(reloaded.history(guestScope)).toEqual([completion]);
+    expect(reloaded.claim(account, account)).toBe(true);
+    expect(reloaded.history(guestScope)).toEqual([]);
+    expect(createProgressStore(disk).history(account)).toEqual(expect.arrayContaining(mutations));
     expect(disk.getItem(key)).toBe(raw);
   });
 });
