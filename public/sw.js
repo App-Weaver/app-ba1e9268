@@ -1,8 +1,6 @@
-const CACHE_NAME = "letterpress-lock-pwa-v1";
-const PRECACHE_URLS = [
-  "/",
-  "/stats",
-  "/leaderboard",
+const CACHE_NAME = "letterpress-lock-pwa-v2";
+const OFFLINE_PAGES = ["/", "/stats", "/leaderboard"];
+const PRECACHE_ASSETS = [
   "/icon.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -13,7 +11,14 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => undefined))
+      .then((cache) => Promise.allSettled([
+        cache.addAll(PRECACHE_ASSETS),
+        ...OFFLINE_PAGES.map((path) => cache.add(new Request(new URL(path, self.location.origin), {
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+        }))),
+      ]))
       .then(() => self.skipWaiting()),
   );
 });
@@ -24,7 +29,8 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)),
+          keys.filter((key) => key.startsWith("letterpress-lock-pwa-") && key !== CACHE_NAME)
+            .map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
@@ -43,20 +49,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for HTML navigations so deployments stay fresh, with offline fallback
+  // Only credential-free pages from install may be used for offline navigation.
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() =>
-          caches.match(request).then((cached) => cached || caches.match("/")),
-        ),
+      fetch(request).catch(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match(request)) ?? (await cache.match("/")) ?? Response.error();
+      }),
     );
     return;
   }

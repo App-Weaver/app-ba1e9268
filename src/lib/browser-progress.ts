@@ -56,11 +56,9 @@ type Preferences = {
   playerName: string;
 };
 
-export function readProgressField<K extends keyof Preferences>(fieldScope: "preference", key: K): Preferences[K] | undefined;
-export function readProgressField(fieldScope: "practice", key: "standard" | "impossible"): string | null | undefined;
-export function readProgressField(fieldScope: "preference" | "practice", key: string) {
+export function readProgressField<K extends keyof Preferences>(fieldScope: "preference", key: K): Preferences[K] | undefined {
   const stored = browserProgress()?.get(activeProgressScope(), JSON.stringify(["field", fieldScope, key]));
-  return stored?.type === "field" ? stored.field.value : undefined;
+  return stored?.type === "field" && stored.field.scope === "preference" ? stored.field.value as Preferences[K] : undefined;
 }
 
 export function saveProgressField(field: ProgressField, scopeId = scope) {

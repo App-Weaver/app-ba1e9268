@@ -95,7 +95,7 @@ export function ProgressSync({ identity, token, children }: {
 
   if (scope !== activeScope) return null;
   return (
-    <Fragment key={scope}>
+    <Fragment key={JSON.stringify([scope, owner ?? scope])}>
       {offerClaim && owner && (
         <aside aria-label="Import guest progress" className="fixed inset-x-3 bottom-3 z-[80] mx-auto flex max-w-lg flex-wrap items-center justify-center gap-3 rounded-xl border border-accent/30 bg-background p-4 text-sm shadow-lg">
           <span>Import this device’s guest progress into your signed-in account?</span>

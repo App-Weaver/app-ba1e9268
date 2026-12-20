@@ -140,6 +140,7 @@ export function LetterpressGame({
   const restoredRef = useRef<GameState | null>(null);
   const processedRef = useRef<GameState | null>(null);
   const lastCanonicalRef = useRef<GameState | null>(null);
+  const fromRecoveryRef = useRef(false);
   const hubBridgeRef = useRef<HubBridge | null>(null);
   const notifiedBreakPointsRef = useRef<Set<string>>(new Set());
   const reportedInProgressSeedsRef = useRef<Set<string>>(new Set());
@@ -161,7 +162,7 @@ export function LetterpressGame({
   );
   const activeMetaStats = modeStats[state.variant];
   const saveCurrentBoard = useCallback(() => {
-    if (restoredRef.current !== state) saveGameProgress(state);
+    if (restoredRef.current !== state) saveGameProgress(state, fromRecoveryRef.current);
   }, [state]);
   const progressVersion = useProgressVersion();
   const recoveries = useMemo(() => {
@@ -267,6 +268,7 @@ export function LetterpressGame({
       const saved = loadSavedGame(resolvedSeed, initialMode, "standard");
       hasHydratedRef.current = true;
       const initial = saved ?? buildInitialGame(resolvedSeed, initialMode, "standard");
+      fromRecoveryRef.current = false;
       restoredRef.current = initial;
       lastCanonicalRef.current = saved;
       if (saved) {
@@ -339,6 +341,7 @@ export function LetterpressGame({
         autoTutorialRef.current = false;
         setShowTutorial(false);
       }
+      if (fromRecoveryRef.current) return;
       const saved = loadSavedGame(state.seed, state.mode, state.variant);
       if (!saved) return;
       const previous = lastCanonicalRef.current;
@@ -679,6 +682,7 @@ export function LetterpressGame({
     (targetVariant?: GameVariant, forceNew = false) => {
       const nextVariant = targetVariant ?? state.variant;
       saveCurrentBoard();
+      fromRecoveryRef.current = false;
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -844,6 +848,7 @@ export function LetterpressGame({
     (dateSeed: string, variantOverride?: GameVariant) => {
       const nextVariant = variantOverride ?? state.variant;
       saveCurrentBoard();
+      fromRecoveryRef.current = false;
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -866,6 +871,7 @@ export function LetterpressGame({
     (targetVariant: GameVariant) => {
       if (targetVariant === state.variant) return;
       saveCurrentBoard();
+      fromRecoveryRef.current = false;
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -1025,7 +1031,7 @@ export function LetterpressGame({
                   setReplayActive(false);
                   setShowProofSheet(false);
                   setSelectedCoords([]);
-                  lastCanonicalRef.current = loadSavedGame(saved.seed, saved.mode, saved.variant);
+                  fromRecoveryRef.current = true;
                   restoredRef.current = saved;
                   setState(saved);
                 }}>
