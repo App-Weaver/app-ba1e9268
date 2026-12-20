@@ -52,7 +52,7 @@ export function loadRecoverableGames(): GameState[] {
 }
 
 export function readLocalMeta(variant: GameVariant = "standard") {
-  const mutations = progressValues();
+  const mutations = browserProgress()?.history(activeProgressScope()) ?? [];
   return deriveStats(
     mutations.flatMap((mutation) => mutation.type === "completion" && mutation.summary.variant === variant ? [mutation.summary] : []),
     mutations.flatMap((mutation) => mutation.type === "field" && mutation.field.scope === "legacyBaseline" &&

@@ -4,6 +4,42 @@ import { generateBoard } from "@/engine/generator";
 import { mutationKey, progressPrefix } from "@/lib/client-progress";
 import { parseProgressMutation } from "@/lib/progress";
 
+test("shows legacy archive solves and Recent Runs when localStorage is full", async ({ page }) => {
+  const seed = "2026-12-20";
+  const olderSeed = "2026-12-19";
+  const raw = JSON.stringify({
+    totalRuns: 2,
+    completedDailySeeds: [olderSeed, seed],
+    dailyMedals: { [seed]: "gold" },
+    recentRuns: [{
+      seed, mode: "daily", status: "full_press", score: 1234, slidesUsed: 5,
+      parSlides: 10, lockedTiles: 25, intersections: 1, medal: "gold",
+      completedAt: `${seed}T12:00:00.000Z`,
+    }],
+  });
+  const key = "letterpress_lock_meta_v2:standard";
+  await page.addInitScript(({ key, raw }) => {
+    localStorage.setItem(key, raw);
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("letterpress_legacy_source_v1") || key.startsWith("letterpress_progress_v1:")) {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      }
+      return write.call(this, key, value);
+    };
+  }, { key, raw });
+  await page.goto(`/?archive=${seed}`);
+  await page.getByTestId("tutorial-close-button").click();
+  await page.getByTestId("mode-archive").click();
+  await expect(page.getByTestId(`archive-day-${seed}`).getByLabel("gold medal")).toBeVisible();
+  await expect(page.getByTestId(`archive-day-${olderSeed}`).getByLabel("Completed")).toBeVisible();
+  await page.goto("/stats");
+  const recent = page.getByRole("heading", { name: "Recent Runs" }).locator("..");
+  await expect(recent.getByText(seed, { exact: true })).toBeVisible();
+  await expect(recent.getByText(/1234 pts/)).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
+});
+
 test("leaving an untouched recovery keeps the current checkpoint", async ({ page }) => {
   const snapshot = createGameState(generateBoard("2026-12-21", { difficulty: "journeyman" }));
   const checkpoint = parseProgressMutation({ type: "checkpoint", baseRevision: 0, snapshot: { ...snapshot, slidesUsed: 1 } })!;

@@ -250,4 +250,61 @@ describe("offline progress client", () => {
     expect(store.getCheckpoint(guestScope, daily.seed, "daily", "standard")).toBeUndefined();
     expect(store.getPracticeSeed(guestScope, "impossible")).toBeNull();
   });
+
+  it("displays legacy history when the guest profile cannot be written and transfers it only on explicit claim", async () => {
+    const disk = new MemoryStorage();
+    const seed = "2026-12-21";
+    const raw = JSON.stringify({
+      totalRuns: 2,
+      completedDailySeeds: ["2026-12-20", seed],
+      dailyMedals: { [seed]: "gold" },
+      recentRuns: [{
+        seed, mode: "daily", status: "full_press", score: 400, slidesUsed: 5,
+        parSlides: 10, lockedTiles: 25, intersections: 1, medal: "gold",
+        completedAt: `${seed}T12:00:00.000Z`,
+      }],
+    });
+    const key = "letterpress_lock_meta_v1";
+    disk.setItem(key, raw);
+    const { source, mutations } = collectLegacyProgress(disk, "source");
+    const store = createProgressStore(disk);
+    const completion = mutations.find((mutation) => mutation.type === "completion")!;
+    expect(completion).toBeDefined();
+    expect(store.enqueue(guestScope, completion)).toBe(true);
+    const quota = vi.spyOn(disk, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage full", "QuotaExceededError");
+    });
+    store.importLegacy(source, mutations);
+    const history = store.history(guestScope);
+    expect(history.filter((mutation) => mutation.type === "completion")).toEqual([completion]);
+    expect(history).toContainEqual(expect.objectContaining({
+      field: expect.objectContaining({
+        scope: "legacyBaseline", value: expect.objectContaining({ completedDailySeeds: ["2026-12-20"] }),
+      }),
+    }));
+    expect(store.history(account)).toEqual([]);
+    expect(store.values(guestScope)).toEqual([completion]);
+    expect(disk.getItem(key)).toBe(raw);
+
+    quota.mockRestore();
+    await store.sync(account, async () => blank());
+    expect(store.history(account)).toEqual([]);
+    const setItem = disk.setItem.bind(disk);
+    const accountQuota = vi.spyOn(disk, "setItem").mockImplementation((key, value) => {
+      if (key === progressPrefix + account) throw new DOMException("Storage full", "QuotaExceededError");
+      setItem(key, value);
+    });
+    expect(store.claim(account, account)).toBe(false);
+    expect(store.isClaimPending(account)).toBe(true);
+    accountQuota.mockRestore();
+
+    const reloaded = createProgressStore(disk);
+    reloaded.importLegacy(source, mutations);
+    expect(reloaded.history(account)).toEqual([]);
+    expect(reloaded.history(guestScope)).toEqual([completion]);
+    expect(reloaded.claim(account, account)).toBe(true);
+    expect(reloaded.history(guestScope)).toEqual([]);
+    expect(createProgressStore(disk).history(account)).toEqual(expect.arrayContaining(mutations));
+    expect(disk.getItem(key)).toBe(raw);
+  });
 });
