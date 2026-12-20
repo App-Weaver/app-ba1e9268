@@ -31,6 +31,9 @@ not cacheable.
   `linkedFrom` identifies the previous Firebase scope. Omit the cursor for the
   first page and stop at `null`. Collections are `checkpoints` (the default),
   `recoveries`, `completions`, and `fields`.
+  Pass `includeHubDaily=1` on `fields` requests to receive recovered Margin
+  summaries. Older clients can omit it; always follow the cursor even when
+  filtering leaves the current page empty.
 - `POST /api/progress` accepts one JSON mutation (up to 1 MiB). Include the
   queue's `expectedOwner` in the top-level body. If it differs from the
   authenticated owner, the request returns `409 { outcome: "owner_mismatch", owner }`

@@ -229,7 +229,8 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
     const fetchPage = async (collection: ProgressCollection) => {
       let cursor: string | null = "0";
       while (cursor !== null) {
-        const response = await request(`/api/progress?collection=${collection}&cursor=${cursor}`, { signal, cache: "no-store" });
+        const includeHubDaily = collection === "fields" ? "&includeHubDaily=1" : "";
+        const response = await request(`/api/progress?collection=${collection}&cursor=${cursor}${includeHubDaily}`, { signal, cache: "no-store" });
         if (signal?.aborted || !response.ok) return false;
         const page: unknown = await response.json();
         if (signal?.aborted || !isObject(page) || typeof page.owner !== "string" || !Array.isArray(page.items) ||

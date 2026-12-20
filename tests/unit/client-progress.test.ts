@@ -52,7 +52,7 @@ describe("offline progress client", () => {
     expect(reopened.read(account).pending).toEqual({});
 
     const fresh = createProgressStore(new MemoryStorage());
-    await fresh.sync(account, async (url) => String(url).includes("collection=fields")
+    await fresh.sync(account, async (url) => String(url).includes("includeHubDaily=1")
       ? Response.json({ owner: account, nextCursor: null, items: [{ revision: 1, value: saved }] }) : blank());
     expect(readRecoveredDailyRuns(fresh.history(account))).toHaveLength(1);
     const detailed = completionSummary(finishProofSheet(createGameState(generateBoard(seed, { difficulty: "journeyman" }))));
