@@ -387,7 +387,7 @@ export function StatsView({
                   </div>
                   {isDateSeed && (
                     <Link
-                      href={`/?archive=${run.seed}`}
+                      href={`/?archive=${run.seed}${selectedVariant === "impossible" ? "&variant=impossible" : ""}`}
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#d6c9b8] bg-white px-2.5 py-1 text-[11px] font-bold text-[#231e1a] transition hover:bg-[#efe6d8]"
                     >
                       <Calendar className="h-3 w-3 text-[#9e3b24]" />

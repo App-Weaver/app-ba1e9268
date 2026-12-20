@@ -148,6 +148,7 @@ export function HubApp() {
 
   const seedParam = useMemo(() => route.search.get("seed"), [route.search]);
   const archiveParam = useMemo(() => route.search.get("archive"), [route.search]);
+  const variantParam = route.search.get("variant");
   const hubUser = hubSession
     ? { name: hubSession.user.name, email: hubSession.user.email }
     : null;
@@ -199,9 +200,10 @@ export function HubApp() {
         />
       ) : (
         <LetterpressGame
-          key={`${seedParam ?? ""}:${archiveParam ?? ""}`}
+          key={`${seedParam ?? ""}:${archiveParam ?? ""}:${variantParam ?? ""}`}
           initialSeed={seedParam}
           initialArchiveDate={archiveParam}
+          initialArchiveVariant={variantParam}
           user={hubUser}
         />
       )}

@@ -70,6 +70,7 @@ const INSTALL_PROMPT_SEEN_KEY = "letterpress_lock_install_prompt_seen_v1";
 interface LetterpressGameProps {
   initialSeed?: string | null;
   initialArchiveDate?: string | null;
+  initialArchiveVariant?: string | null;
   user: { name: string; email: string } | null;
 }
 
@@ -89,10 +90,12 @@ function buildInitialGame(
 export function LetterpressGame({
   initialSeed,
   initialArchiveDate,
+  initialArchiveVariant,
   user,
 }: LetterpressGameProps) {
   const todaySeed = getLocalDateSeed();
   const archiveDate = isValidDateSeed(initialArchiveDate) ? initialArchiveDate.trim() : null;
+  const initialVariant = archiveDate && initialArchiveVariant === "impossible" ? "impossible" : "standard";
   const resolvedSeed = archiveDate || initialSeed?.trim() || todaySeed;
   const initialMode: "daily" | "practice" = archiveDate
     ? "daily"
@@ -101,7 +104,7 @@ export function LetterpressGame({
       : "daily";
 
   const [state, setState] = useState<GameState>(() =>
-    buildInitialGame(resolvedSeed, initialMode, "standard"),
+    buildInitialGame(resolvedSeed, initialMode, initialVariant),
   );
   const [selectedCoords, setSelectedCoords] = useState<Coord[]>([]);
   const [showProofSheet, setShowProofSheet] = useState(false);
@@ -266,9 +269,9 @@ export function LetterpressGame({
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      const saved = loadSavedGame(resolvedSeed, initialMode, "standard");
+      const saved = loadSavedGame(resolvedSeed, initialMode, initialVariant);
       hasHydratedRef.current = true;
-      const initial = saved ?? buildInitialGame(resolvedSeed, initialMode, "standard");
+      const initial = saved ?? buildInitialGame(resolvedSeed, initialMode, initialVariant);
       fromRecoveryRef.current = false;
       restoredRef.current = initial;
       lastCanonicalRef.current = saved;
@@ -289,7 +292,7 @@ export function LetterpressGame({
     return () => {
       active = false;
     };
-  }, [resolvedSeed, initialMode]);
+  }, [resolvedSeed, initialMode, initialVariant]);
 
   const handleCloseTutorial = useCallback(() => {
     setShowTutorial(false);

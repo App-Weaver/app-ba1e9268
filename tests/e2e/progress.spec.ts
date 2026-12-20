@@ -28,9 +28,14 @@ test("lists recovered puzzle variants separately and counts transfer days once",
   await expect(recent.getByText(/567 pts/)).toBeVisible();
   await expect(recent.getByText(/1234 pts/)).toHaveCount(0);
   await expect(page.getByText(/browser history \(1 day\)/)).toBeVisible();
+  await expect(recent.getByRole("listitem").filter({ hasText: "567 pts" }).getByRole("link", { name: "Replay" }))
+    .toHaveAttribute("href", `/?archive=${today}`);
   await page.getByTestId("stats-tab-impossible").click();
   await expect(recent.getByText(/1234 pts/)).toBeVisible();
   await expect(recent.getByText(/567 pts/)).toBeVisible();
+  await recent.getByRole("listitem").filter({ hasText: "1234 pts" }).getByRole("link", { name: "Replay" }).click();
+  await expect(page).toHaveURL(new RegExp(`archive=${today}&variant=impossible$`));
+  await expect(page.getByTestId("variant-impossible")).toHaveAttribute("aria-selected", "true");
 });
 
 test("shows legacy archive solves and Recent Runs when localStorage is full", async ({ page }) => {
