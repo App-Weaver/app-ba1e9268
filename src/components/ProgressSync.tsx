@@ -4,14 +4,16 @@ import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } f
 import { activateProgress, activeProgressScope, browserProgress, notifyProgress, progressVersion, subscribeProgress } from "@/lib/browser-progress";
 import { guestScope, progressPrefix } from "@/lib/client-progress";
 import { createHubBridge, hasHubApiBackend } from "@/lib/hub-bridge";
+import { collectHubDailyProgress } from "@/lib/hub-progress";
 
 export function useProgressVersion() {
   return useSyncExternalStore(subscribeProgress, progressVersion, () => 0);
 }
 
-export function ProgressSync({ identity, token, children }: {
+export function ProgressSync({ identity, token, hubUserId, children }: {
   identity: string | null;
   token?: string;
+  hubUserId?: string | null;
   children: ReactNode;
 }) {
   const scope = identity ?? guestScope;
@@ -38,6 +40,7 @@ export function ProgressSync({ identity, token, children }: {
     const { signal } = controller;
     let running = false;
     let pull = false;
+    let readingHub = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let flushed = "";
     const pending = () => JSON.stringify(store?.read(scope).pending ?? {});
@@ -69,7 +72,15 @@ export function ProgressSync({ identity, token, children }: {
       clearTimeout(timer);
       timer = setTimeout(() => void run(), forcePull ? 0 : 300);
     }
-    const resume = () => schedule(true);
+    const resume = () => {
+      schedule(true);
+      if (!store || !bridge.isEmbedded || hubUserId === undefined || readingHub) return;
+      readingHub = true;
+      void bridge.getProgress(hubUserId).then((reports) => {
+        if (signal.aborted || activeProgressScope() !== scope) return;
+        for (const mutation of collectHubDailyProgress(reports)) store.enqueue(scope, mutation);
+      }).finally(() => { readingHub = false; });
+    };
     const visible = () => { if (document.visibilityState === "visible") resume(); };
     const off = subscribeProgress(() => { if (pending() !== flushed) schedule(); });
     const storageChanged = (event: StorageEvent) => {
@@ -91,7 +102,7 @@ export function ProgressSync({ identity, token, children }: {
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [activeScope, identity, scope, store, token]);
+  }, [activeScope, hubUserId, identity, scope, store, token]);
 
   if (scope !== activeScope) return null;
   return (

@@ -108,6 +108,9 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
     const profile = read(scope);
     const key = mutationKey(mutation);
     const existing = profile.pending[key]?.mutation ?? profile.items[key]?.mutation;
+    if (mutation.type === "field" && mutation.field.scope === "hubDaily" &&
+        existing?.type === "field" && existing.field.scope === "hubDaily" &&
+        existing.field.value.updatedAt >= mutation.field.value.updatedAt) return false;
     const next = atRevision(mutation, mutation.type === "checkpoint" && fromRecovery ? 0
       : existing && "baseRevision" in existing && profile.pending[key]
       ? existing.baseRevision : profile.items[key]?.revision ?? 0);
@@ -292,10 +295,13 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
       if (mutation.type === "checkpoint") conflicts = true;
       const latest = profile.pending[slot];
       if (latest && JSON.stringify(latest) === JSON.stringify(entry)) {
+        const olderHubSummary = mutation.type === "field" && mutation.field.scope === "hubDaily" &&
+          current?.type === "field" && current.field.scope === "hubDaily" &&
+          current.field.value.updatedAt >= mutation.field.value.updatedAt;
         if (result.outcome === "conflict" && (!entry.imported ||
             (mutation.type === "field" && mutation.field.scope === "legacyBaseline")) &&
             item && typeof item.revision === "number" &&
-            mutation.type === "field") {
+            mutation.type === "field" && !olderHubSummary) {
           profile.pending[slot] = { ...entry, mutation: atRevision(mutation, item.revision) };
         } else {
           delete profile.pending[slot];

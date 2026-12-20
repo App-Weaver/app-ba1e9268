@@ -1,5 +1,6 @@
 import type { GameState } from "@/engine/types";
 import type { CompletedRunSummary, PerModeMetaStats } from "@/lib/mastery";
+import { parseProgressMutation, type HubDailySummary, type ProgressMutation } from "@/lib/progress";
 
 export type GameProgressStatus = "unplayed" | "in-progress" | "solved";
 
@@ -29,6 +30,35 @@ export interface PressRunSummaryInput {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function collectHubDailyProgress(reports: GameProgressReport[]): ProgressMutation[] {
+  return reports.flatMap((report) => {
+    if (report?.status !== "solved") return [];
+    const [label, scoreText] = typeof report.summaryNote === "string" ? report.summaryNote.split(" · ", 2) : [];
+    const medal = report.metrics?.medal ?? label;
+    const status = medal === "Full Press" ? "full_press" : medal === "Proof Sheet" ? "proof_sheet" : undefined;
+    const parsed = parseProgressMutation({
+      type: "field", baseRevision: 0,
+      field: { scope: "hubDaily", key: report.date, value: {
+        updatedAt: report.updatedAt, status,
+        score: report.metrics?.score ?? (status && scoreText && /^\d+$/.test(scoreText) ? Number(scoreText) : undefined),
+        lockedTiles: report.metrics?.moves,
+      } },
+    });
+    return parsed ? [parsed] : [];
+  });
+}
+
+export type RecoveredDailyRun = HubDailySummary & { seed: string; completedAt: string };
+
+export function readRecoveredDailyRuns(mutations: ProgressMutation[]): RecoveredDailyRun[] {
+  const detailedDates = new Set(mutations.flatMap((mutation) =>
+    mutation.type === "completion" && mutation.summary.mode === "daily" ? [mutation.summary.seed] : []));
+  return mutations.flatMap((mutation) => {
+    if (mutation.type !== "field" || mutation.field.scope !== "hubDaily" || detailedDates.has(mutation.field.key)) return [];
+    return [{ ...mutation.field.value, seed: mutation.field.key, completedAt: mutation.field.value.updatedAt }];
+  });
+}
 
 function getCutoffDateStr(days: number, referenceDate: Date): string {
   const clamped = Math.max(1, Math.min(60, Math.floor(days)));

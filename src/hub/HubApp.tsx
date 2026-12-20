@@ -158,7 +158,7 @@ export function HubApp() {
 
   return (
     <HubNavigationProvider value={navigate}>
-      <ProgressSync identity={hubSession ? `firebase:${hubSession.user.id}` : null} token={hubSession?.accessToken}>
+      <ProgressSync identity={hubSession ? `firebase:${hubSession.user.id}` : null} token={hubSession?.accessToken} hubUserId={hubSession?.user.id ?? null}>
       <ThemeInit />
       {route.pathname === "/stats" ? (
         <StatsView

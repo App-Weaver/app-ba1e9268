@@ -8,6 +8,7 @@ import { activeProgressScope, browserProgress, progressValues, readProgressField
 import type { CompletedRunSummary } from "@/lib/mastery";
 import { completionSummary } from "@/lib/progress-migration";
 import { deriveStats } from "@/lib/progress-stats";
+import { readRecoveredDailyRuns } from "@/lib/hub-progress";
 
 export function readAutoPostedMap(): Record<string, string> {
   return Object.fromEntries(progressValues().flatMap((mutation) =>
@@ -62,6 +63,10 @@ export function readLocalMeta(variant: GameVariant = "standard") {
 
 export function readAllModeMeta() {
   return { standard: readLocalMeta("standard"), impossible: readLocalMeta("impossible") };
+}
+
+export function readLocalRecoveredRuns() {
+  return readRecoveredDailyRuns(browserProgress()?.history(activeProgressScope()) ?? []);
 }
 
 export function getRunKey(state: GameState): string {

@@ -58,6 +58,10 @@ not cacheable.
     import key (per source and variant), and value containing the variant,
     unmatched counters, best score, completed daily seeds and daily medals.
     They are saved and read back through `fields` independently of completions.
+  - The Margin's recovered daily solves use a field with scope `hubDaily` and
+    the puzzle date as the key. These summaries appear in the calendar and
+    Recent Runs until a detailed run for the same day is available. They do
+    not reconstruct boards, difficulty, golf medals, or slides.
 
 The existing `/api/runs` and `/api/hub-summary` behavior is unchanged. Progress
 writes do not post public leaderboard scores or replace those endpoints.
