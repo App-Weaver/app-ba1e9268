@@ -1,0 +1,85 @@
+import { NextResponse } from "next/server";
+import { getServerSession } from "@/lib/auth/server";
+import { getSql } from "@/lib/db";
+import { parseProgressMutation, type ProgressCollection } from "@/lib/progress";
+import { ensureProgressSchema, readProgress, saveProgress } from "@/lib/progress-store";
+
+const collections: readonly ProgressCollection[] = ["checkpoints", "recoveries", "completions", "fields"];
+const maxBodyBytes = 1024 * 1024;
+
+function reply(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+async function progressOwner(request: Request): Promise<string | null> {
+  const session = await getServerSession();
+  if (!session) return null;
+  const isFirebase = session.session.id.startsWith("firebase:");
+  if (request.headers.has("authorization") && !isFirebase) return null;
+  const isLinked = (session.user.linkedUserIds?.length ?? 0) > 1;
+  return `${isFirebase && !isLinked ? "firebase" : "neon"}:${session.user.id}`;
+}
+
+export async function GET(request: Request) {
+  const owner = await progressOwner(request);
+  if (!owner) return reply({ error: "Unauthorized" }, 401);
+
+  const params = new URL(request.url).searchParams;
+  const collection = collections.find((value) => value === (params.get("collection") ?? "checkpoints"));
+  const cursor = params.get("cursor") ?? "0";
+  if (!collection || !/^\d{1,19}$/.test(cursor) || BigInt(cursor) > BigInt("9223372036854775807")) {
+    return reply({ error: "Invalid progress collection or cursor." }, 400);
+  }
+
+  try {
+    const sql = getSql();
+    if (!sql) return reply({ error: "Progress database not configured." }, 503);
+    await ensureProgressSchema(sql);
+    return reply(await readProgress(sql, owner, collection, cursor));
+  } catch {
+    return reply({ error: "Could not load progress." }, 500);
+  }
+}
+
+export async function POST(request: Request) {
+  const owner = await progressOwner(request);
+  if (!owner) return reply({ error: "Unauthorized" }, 401);
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return reply({ error: "Expected application/json." }, 415);
+  }
+
+  let body: unknown;
+  try {
+    const reader = request.body?.getReader();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let text = "";
+    let bytes = 0;
+    if (reader) {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        bytes += chunk.value.byteLength;
+        if (bytes > maxBodyBytes) {
+          await reader.cancel();
+          return reply({ error: "Progress payload exceeds 1 MiB." }, 413);
+        }
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+    }
+    body = JSON.parse(text + decoder.decode());
+  } catch {
+    return reply({ error: "Invalid progress payload." }, 400);
+  }
+  const mutation = parseProgressMutation(body);
+  if (!mutation) return reply({ error: "Invalid progress payload." }, 400);
+
+  try {
+    const sql = getSql();
+    if (!sql) return reply({ error: "Progress database not configured." }, 503);
+    await ensureProgressSchema(sql);
+    const result = await saveProgress(sql, owner, mutation);
+    return reply(result, result.outcome === "conflict" ? 409 : 200);
+  } catch {
+    return reply({ error: "Could not save progress." }, 500);
+  }
+}

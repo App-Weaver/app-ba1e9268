@@ -1,0 +1,115 @@
+import { BOARD_SIZE, type GameState, type GameVariant } from "@/engine/types";
+import { type CompletedRunSummary } from "@/lib/mastery";
+import { isValidThemeId, type ThemeId } from "@/lib/theme";
+
+export type ProgressCollection = "checkpoints" | "recoveries" | "completions" | "fields";
+
+type BoardKey = [GameState["mode"], GameVariant, string];
+type Completion = CompletedRunSummary & { variant: GameVariant };
+type Field =
+  | { scope: "practice"; key: GameVariant; value: string | null }
+  | { scope: "receipt"; key: string; value: string }
+  | { scope: "preference"; key: "muted" | "tutorialSeen"; value: boolean }
+  | { scope: "preference"; key: "theme"; value: ThemeId }
+  | { scope: "preference"; key: "playerName"; value: string };
+
+export type ProgressMutation =
+  | { type: "checkpoint"; key: BoardKey; baseRevision: number; snapshot: Record<string, unknown>; rank: number; score: number }
+  | { type: "completion"; key: [...BoardKey, Completion["status"], number]; summary: Completion }
+  | { type: "field"; baseRevision: number; field: Field };
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function integer(value: unknown, min = 0, max = 2_147_483_647): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+function seed(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 1 && value.length <= 64 && !value.includes("\0");
+}
+
+function variant(value: unknown): value is GameVariant {
+  return value === "standard" || value === "impossible";
+}
+
+function boardKey(value: Record<string, unknown>): BoardKey | null {
+  const { mode, variant: gameVariant, seed: gameSeed } = value;
+  return (mode === "daily" || mode === "practice") && variant(gameVariant) && seed(gameSeed)
+    ? [mode, gameVariant, gameSeed] : null;
+}
+
+function grid(value: unknown, cell: (item: unknown) => boolean): boolean {
+  return Array.isArray(value) && value.length === BOARD_SIZE &&
+    value.every((row) => Array.isArray(row) && row.length === BOARD_SIZE && row.every(cell));
+}
+
+function tile(value: unknown): boolean {
+  return record(value) && typeof value.id === "string" && typeof value.letter === "string" &&
+    typeof value.locked === "boolean" && integer(value.intersections) &&
+    Array.isArray(value.lockedAxes) && value.lockedAxes.every((axis) => axis === "row" || axis === "col");
+}
+
+function parseField(value: unknown): Field | null {
+  if (!record(value)) return null;
+  const { scope, key } = value;
+  const field = value.value;
+  if (scope === "practice" && variant(key) && (field === null || seed(field))) {
+    return { scope, key, value: field };
+  }
+  if (scope === "receipt" && typeof key === "string" && key.length > 0 && key.length <= 160 &&
+      !key.includes("\0") && typeof field === "string" && field.length > 0 && field.length <= 24 && !field.includes("\0")) {
+    return { scope, key, value: field };
+  }
+  if (scope === "preference") {
+    if ((key === "muted" || key === "tutorialSeen") && typeof field === "boolean") {
+      return { scope, key, value: field };
+    }
+    if (key === "theme" && typeof field === "string" && isValidThemeId(field)) {
+      return { scope, key, value: field };
+    }
+    if (key === "playerName" && typeof field === "string" && field.length <= 24 && !field.includes("\0")) {
+      return { scope, key, value: field };
+    }
+  }
+  return null;
+}
+
+export function parseProgressMutation(value: unknown): ProgressMutation | null {
+  if (!record(value)) return null;
+
+  if (value.type === "checkpoint" && integer(value.baseRevision) && record(value.snapshot)) {
+    const snapshot = value.snapshot;
+    const key = boardKey(snapshot);
+    const { status, score } = snapshot;
+    if (!key || !integer(score, -2_147_483_648) ||
+        (status !== "full_press" && status !== "proof_sheet" && status !== "playing" && status !== "final_stamp") ||
+        !grid(snapshot.grid, tile) || !grid(snapshot.initialGrid, tile) ||
+        !grid(snapshot.solutionGrid, (letter) => typeof letter === "string") ||
+        !Array.isArray(snapshot.inverseMoves) || !Array.isArray(snapshot.validWords) ||
+        !Array.isArray(snapshot.stampedWords) || !Array.isArray(snapshot.history)) return null;
+    const rank = status === "full_press" ? 2 : status === "proof_sheet" ? 1 : 0;
+    return { type: value.type, key, baseRevision: value.baseRevision, snapshot, rank, score };
+  }
+
+  if (value.type === "completion" && record(value.summary)) {
+    const key = boardKey(value.summary);
+    const { status, score, slidesUsed, parSlides, lockedTiles, intersections, medal, completedAt } = value.summary;
+    if (!key || (status !== "full_press" && status !== "proof_sheet") ||
+        !integer(score, -2_147_483_648) || !integer(slidesUsed) || !integer(parSlides, 1) ||
+        !integer(lockedTiles, 0, BOARD_SIZE ** 2) || !integer(intersections) ||
+        (medal !== "gold" && medal !== "silver" && medal !== "bronze") ||
+        typeof completedAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(completedAt) ||
+        !Number.isFinite(Date.parse(completedAt))) return null;
+    const [mode, gameVariant, gameSeed] = key;
+    const summary: Completion = { mode, variant: gameVariant, seed: gameSeed, status, score, slidesUsed, parSlides, lockedTiles, intersections, medal, completedAt };
+    return { type: value.type, key: [...key, status, score], summary };
+  }
+
+  if (value.type === "field" && integer(value.baseRevision)) {
+    const field = parseField(value.field);
+    if (field) return { type: value.type, baseRevision: value.baseRevision, field };
+  }
+  return null;
+}
