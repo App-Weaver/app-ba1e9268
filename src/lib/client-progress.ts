@@ -43,6 +43,11 @@ function atRevision(mutation: ProgressMutation, baseRevision: number): ProgressM
   return mutation.type === "completion" ? mutation : { ...mutation, baseRevision };
 }
 
+function practiceCheckpointKey(mutation: ProgressMutation) {
+  if (mutation.type !== "field" || mutation.field.scope !== "practice" || mutation.field.value === null) return null;
+  return JSON.stringify(["checkpoint", "practice", mutation.field.key, mutation.field.value]);
+}
+
 export function createProgressStore(storage: Storage, notify = () => {}) {
   function read(scope: string): Profile {
     try {
@@ -196,16 +201,23 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
     }
     if (!owner) return;
     let conflicts = false;
-    for (const [slot, entry] of Object.entries(read(scope).pending)) {
-      if (signal?.aborted || read(scope).owner !== owner) return;
+    const batch = Object.entries(read(scope).pending).sort(([, a], [, b]) =>
+      Number(practiceCheckpointKey(a.mutation) !== null) - Number(practiceCheckpointKey(b.mutation) !== null));
+    for (const [slot, entry] of batch) {
+      const before = read(scope);
+      if (signal?.aborted || before.owner !== owner) return;
       const mutation = entry.mutation;
+      const dependency = practiceCheckpointKey(mutation);
+      if (dependency && Object.values(before.pending).some(({ mutation: pending }) => mutationKey(pending) === dependency)) continue;
       const key = mutationKey(mutation);
-      const canonical = read(scope).items[key];
+      const canonical = before.items[key];
       const response = await request("/api/progress", {
         method: "POST", signal, headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...mutation, expectedOwner: owner }),
       });
-      if (signal?.aborted || (!response.ok && response.status !== 409)) return;
+      if (signal?.aborted) return;
+      if (response.status === 413) continue;
+      if (!response.ok && response.status !== 409) return;
       const result: unknown = await response.json();
       if (signal?.aborted || !isObject(result) || result.outcome === "owner_mismatch") return;
       const profile = read(scope);

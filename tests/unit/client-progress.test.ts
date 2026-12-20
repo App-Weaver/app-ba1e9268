@@ -54,6 +54,41 @@ describe("offline progress client", () => {
     expect(store.values(other)).toEqual([]);
   });
 
+  it("retains an oversized practice checkpoint and its pointer without blocking unrelated edits", async () => {
+    const store = createProgressStore(new MemoryStorage());
+    const board = createGameState(generateBoard("2026-12-21"), "practice");
+    const undo = {
+      grid: board.grid, status: board.status, score: board.score, slidesUsed: board.slidesUsed,
+      slidesRemaining: board.slidesRemaining, stampedWords: board.stampedWords,
+      totalIntersections: board.totalIntersections, stampCombo: board.stampCombo,
+      baseScoreTotal: board.baseScoreTotal, crossBonusTotal: board.crossBonusTotal,
+      comboBonusTotal: board.comboBonusTotal,
+    };
+    const snapshot = { ...board, history: Array(600).fill(undo) };
+    const pointer = { scope: "practice", key: board.variant, value: board.seed };
+    expect(store.enqueue(account, field(pointer))).toBe(true);
+    expect(store.enqueue(account, { type: "checkpoint", baseRevision: 0, snapshot })).toBe(true);
+    expect(store.enqueue(account, field(muted))).toBe(true);
+    const request = vi.fn<typeof fetch>(async (_url, init) => {
+      if (init?.method !== "POST") return blank();
+      const body = JSON.parse(String(init.body));
+      if (new TextEncoder().encode(String(init.body)).byteLength > 1024 * 1024) {
+        return Response.json({ error: "Progress payload exceeds 1 MiB." }, { status: 413 });
+      }
+      return Response.json({ outcome: "saved", item: { revision: 1, value: body.field ?? body.snapshot } });
+    });
+    await store.sync(account, request);
+    expect(Object.values(store.read(account).pending).map(({ mutation }) => mutation.type)).toEqual(["field", "checkpoint"]);
+    expect(request.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(2);
+
+    expect(store.enqueue(account, { type: "checkpoint", baseRevision: 0, snapshot: board })).toBe(true);
+    request.mockClear();
+    await store.sync(account, request);
+    expect(request.mock.calls.flatMap(([, init]) => init?.method === "POST" ? [JSON.parse(String(init.body)).type] : []))
+      .toEqual(["checkpoint", "field"]);
+    expect(store.read(account).pending).toEqual({});
+  });
+
   it("retains the original checkpoint revision through a pull and sends the exact conflict for recovery", async () => {
     const store = createProgressStore(new MemoryStorage());
     const snapshot = createGameState(generateBoard("2026-12-21"));
