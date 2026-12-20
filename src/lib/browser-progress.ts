@@ -33,12 +33,17 @@ export function activateProgress(scopeId: string) {
     try {
       const key = "letterpress_legacy_source_v1";
       let sourceId = window.localStorage.getItem(key);
+      let persist = true;
       if (!sourceId) {
         sourceId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        window.localStorage.setItem(key, sourceId);
+        try {
+          window.localStorage.setItem(key, sourceId);
+        } catch {
+          persist = false;
+        }
       }
       const { source, mutations } = collectLegacyProgress(window.localStorage, sourceId, store.read(guestScope).legacy);
-      store.importLegacy(source, mutations);
+      store.importLegacy(source, mutations, persist);
     } catch {
       // Storage can be disabled or full.
     }

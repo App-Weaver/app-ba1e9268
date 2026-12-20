@@ -52,6 +52,8 @@ function practiceCheckpointKey(mutation: ProgressMutation) {
 }
 
 export function createProgressStore(storage: Storage, notify = () => {}) {
+  let legacyHistory: ProgressMutation[] = [];
+
   function read(scope: string): Profile {
     try {
       const raw = storage.getItem(progressPrefix + scope);
@@ -72,6 +74,13 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
   function values(scope: string): ProgressMutation[] {
     const { pending, items } = read(scope);
     return Object.values({ ...items, ...pending }).map(({ mutation }) => mutation);
+  }
+  function history(scope: string): ProgressMutation[] {
+    const saved = values(scope);
+    if (scope !== guestScope || !legacyHistory.length || read(guestScope).claim) return saved;
+    const merged = new Map(legacyHistory.map((mutation) => [mutationKey(mutation), mutation]));
+    for (const mutation of saved) merged.set(mutationKey(mutation), mutation);
+    return [...merged.values()];
   }
   function get(scope: string, key: string): ProgressMutation | undefined {
     const { pending, items } = read(scope);
@@ -106,7 +115,7 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
     profile.pending[key] = { mutation: next };
     return write(scope, profile);
   }
-  function importLegacy(source: Record<string, string>, mutations: ProgressMutation[]) {
+  function importLegacy(source: Record<string, string>, mutations: ProgressMutation[], persist = true) {
     const guest = read(guestScope);
     if (guest.claim || !Object.keys(source).length) return;
     guest.legacy = { ...guest.legacy, ...source };
@@ -114,7 +123,11 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
       const key = mutationKey(mutation);
       guest.pending[key] ??= { mutation, imported: true };
     }
-    write(guestScope, guest);
+    legacyHistory = [];
+    if (!persist || !write(guestScope, guest)) {
+      legacyHistory = mutations.filter((mutation) => mutation.type === "completion" ||
+        (mutation.type === "field" && mutation.field.scope === "legacyBaseline"));
+    }
   }
   function canClaim() {
     const guest = read(guestScope);
@@ -295,5 +308,5 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
     if (conflicts) await fetchPage("recoveries");
     confirmLegacy(scope);
   }
-  return { read, get, getCheckpoint, getPracticeSeed, values, enqueue, importLegacy, canClaim, isClaimPending, claim, sync };
+  return { read, get, getCheckpoint, getPracticeSeed, values, history, enqueue, importLegacy, canClaim, isClaimPending, claim, sync };
 }
