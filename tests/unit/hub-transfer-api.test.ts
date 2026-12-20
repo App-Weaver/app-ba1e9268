@@ -73,7 +73,7 @@ describe("/api/hub-transfer", () => {
     ]);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ count: 3 });
-    expect(mocks.sql.mock.lastCall?.[2]).toBe(JSON.stringify([latest, impossible, legacy]));
+    expect(JSON.parse(mocks.sql.mock.lastCall?.[2])).toEqual([latest, impossible, legacy]);
   });
 
   it("caps stored rows even when one day has hundreds of distinct puzzle IDs", async () => {
@@ -84,7 +84,7 @@ describe("/api/hub-transfer", () => {
     const response = await post([...olderReports, newest]);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ count: 240 });
-    expect(mocks.sql.mock.lastCall?.[2]).toBe(JSON.stringify([newest, ...olderReports.slice(0, 239)]));
+    expect(JSON.parse(mocks.sql.mock.lastCall?.[2])).toEqual([newest, ...olderReports.slice(0, 239)]);
   });
 
   it("reports database errors when creating a transfer", async () => {
