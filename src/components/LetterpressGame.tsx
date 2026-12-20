@@ -70,6 +70,7 @@ const INSTALL_PROMPT_SEEN_KEY = "letterpress_lock_install_prompt_seen_v1";
 interface LetterpressGameProps {
   initialSeed?: string | null;
   initialArchiveDate?: string | null;
+  initialArchiveVariant?: string | null;
   user: { name: string; email: string } | null;
 }
 
@@ -89,10 +90,12 @@ function buildInitialGame(
 export function LetterpressGame({
   initialSeed,
   initialArchiveDate,
+  initialArchiveVariant,
   user,
 }: LetterpressGameProps) {
   const todaySeed = getLocalDateSeed();
   const archiveDate = isValidDateSeed(initialArchiveDate) ? initialArchiveDate.trim() : null;
+  const initialVariant = archiveDate && initialArchiveVariant === "impossible" ? "impossible" : "standard";
   const resolvedSeed = archiveDate || initialSeed?.trim() || todaySeed;
   const initialMode: "daily" | "practice" = archiveDate
     ? "daily"
@@ -101,7 +104,7 @@ export function LetterpressGame({
       : "daily";
 
   const [state, setState] = useState<GameState>(() =>
-    buildInitialGame(resolvedSeed, initialMode, "standard"),
+    buildInitialGame(resolvedSeed, initialMode, initialVariant),
   );
   const [selectedCoords, setSelectedCoords] = useState<Coord[]>([]);
   const [showProofSheet, setShowProofSheet] = useState(false);
@@ -144,7 +147,7 @@ export function LetterpressGame({
   const fromRecoveryRef = useRef(false);
   const hubBridgeRef = useRef<HubBridge | null>(null);
   const notifiedBreakPointsRef = useRef<Set<string>>(new Set());
-  const reportedInProgressSeedsRef = useRef<Set<string>>(new Set());
+  const reportedInProgressKeysRef = useRef<Set<string>>(new Set());
   const reportedInitialMetaRef = useRef(false);
 
   useEffect(() => {
@@ -266,9 +269,9 @@ export function LetterpressGame({
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      const saved = loadSavedGame(resolvedSeed, initialMode, "standard");
+      const saved = loadSavedGame(resolvedSeed, initialMode, initialVariant);
       hasHydratedRef.current = true;
-      const initial = saved ?? buildInitialGame(resolvedSeed, initialMode, "standard");
+      const initial = saved ?? buildInitialGame(resolvedSeed, initialMode, initialVariant);
       fromRecoveryRef.current = false;
       restoredRef.current = initial;
       lastCanonicalRef.current = saved;
@@ -289,7 +292,7 @@ export function LetterpressGame({
     return () => {
       active = false;
     };
-  }, [resolvedSeed, initialMode]);
+  }, [resolvedSeed, initialMode, initialVariant]);
 
   const handleCloseTutorial = useCallback(() => {
     setShowTutorial(false);
@@ -302,18 +305,19 @@ export function LetterpressGame({
     processedRef.current = state;
     if (restoredRef.current === state) return;
     saveCurrentBoard();
+    const dailyPuzzleKey = `${state.seed}:${state.variant}`;
     if (
       state.mode === "daily" &&
       state.status === "playing" &&
       (state.slidesUsed > 0 || state.stampedWords.length > 0) &&
       /^\d{4}-\d{2}-\d{2}$/.test(state.seed) &&
-      !reportedInProgressSeedsRef.current.has(state.seed) &&
-      !modeStats.standard.completedDailySeeds.includes(state.seed) &&
-      !modeStats.impossible.completedDailySeeds.includes(state.seed)
+      !reportedInProgressKeysRef.current.has(dailyPuzzleKey) &&
+      !modeStats[state.variant].completedDailySeeds.includes(state.seed)
     ) {
-      reportedInProgressSeedsRef.current.add(state.seed);
+      reportedInProgressKeysRef.current.add(dailyPuzzleKey);
       void hubBridgeRef.current?.reportProgress({
         date: state.seed,
+        puzzleId: state.variant,
         status: "in-progress",
         summaryNote: "In progress",
         updatedAt: new Date().toISOString(),
@@ -331,7 +335,7 @@ export function LetterpressGame({
         void hubBridgeRef.current?.notifyBreakPoint("round_complete").catch(() => {});
       }
     }
-  }, [state, saveCurrentBoard, recordCompletedRun, modeStats.standard.completedDailySeeds, modeStats.impossible.completedDailySeeds]);
+  }, [state, saveCurrentBoard, recordCompletedRun, modeStats]);
 
   useEffect(() => {
     if (!hasHydratedRef.current) return;
@@ -1610,7 +1614,9 @@ export function LetterpressGame({
         <DailyArchiveModal
           activeSeed={state.seed}
           completedDailySeeds={activeMetaStats.completedDailySeeds}
-          recoveredDailySeeds={readLocalRecoveredRuns().map((run) => run.seed)}
+          recoveredDailySeeds={readLocalRecoveredRuns()
+            .filter((run) => run.variant === undefined || run.variant === state.variant)
+            .map((run) => run.seed)}
           dailyMedals={activeMetaStats.dailyMedals}
           onSelectDate={(dateSeed) => loadDailyByDate(dateSeed, state.variant)}
           onClose={() => setShowArchive(false)}

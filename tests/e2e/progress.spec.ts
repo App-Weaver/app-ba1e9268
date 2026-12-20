@@ -2,7 +2,41 @@ import { expect, test } from "@playwright/test";
 import { applySlide, createGameState, finishProofSheet } from "@/engine/engine";
 import { generateBoard } from "@/engine/generator";
 import { mutationKey, progressPrefix } from "@/lib/client-progress";
+import { collectHubDailyProgress } from "@/lib/hub-progress";
 import { parseProgressMutation } from "@/lib/progress";
+
+test("lists recovered puzzle variants separately and counts transfer days once", async ({ page }) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const updatedAt = `${today}T12:00:00.000Z`;
+  const recovered = collectHubDailyProgress([
+    { date: today, puzzleId: "impossible", status: "solved", metrics: { score: 1234 }, updatedAt },
+    { date: today, status: "solved", metrics: { score: 567 }, updatedAt },
+  ]);
+  const otherDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const details = ["standard", "impossible"].map((variant) => parseProgressMutation({
+    type: "completion",
+    summary: { mode: "daily", variant, seed: otherDate, status: "proof_sheet", score: 100, slidesUsed: 1,
+      parSlides: 10, lockedTiles: 0, intersections: 0, medal: "bronze", completedAt: `${otherDate}T12:00:00.000Z` },
+  })!);
+  const items = Object.fromEntries([...recovered, ...details].map((mutation) => [mutationKey(mutation), { revision: 1, mutation }]));
+  await page.addInitScript(({ key, items }) => {
+    localStorage.setItem(key, JSON.stringify({ items, pending: {}, recoveries: {} }));
+  }, { key: progressPrefix + "guest", items });
+
+  await page.goto("/stats");
+  const recent = page.getByRole("heading", { name: "Recent Runs" }).locator("..");
+  await expect(recent.getByText(/567 pts/)).toBeVisible();
+  await expect(recent.getByText(/1234 pts/)).toHaveCount(0);
+  await expect(page.getByText(/browser history \(1 day\)/)).toBeVisible();
+  await expect(recent.getByRole("listitem").filter({ hasText: "567 pts" }).getByRole("link", { name: "Replay" }))
+    .toHaveAttribute("href", `/?archive=${today}`);
+  await page.getByTestId("stats-tab-impossible").click();
+  await expect(recent.getByText(/1234 pts/)).toBeVisible();
+  await expect(recent.getByText(/567 pts/)).toBeVisible();
+  await recent.getByRole("listitem").filter({ hasText: "1234 pts" }).getByRole("link", { name: "Replay" }).click();
+  await expect(page).toHaveURL(new RegExp(`archive=${today}&variant=impossible$`));
+  await expect(page.getByTestId("variant-impossible")).toHaveAttribute("aria-selected", "true");
+});
 
 test("shows legacy archive solves and Recent Runs when localStorage is full", async ({ page }) => {
   const seed = "2026-12-20";

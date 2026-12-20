@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { getServerSession, getSessionUserIds } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
+import type { GameVariant } from "@/engine/types";
 import { buildDailyReportsFromRuns, type PressRunSummaryInput } from "@/lib/hub-progress";
+import { parseProgressMutation } from "@/lib/progress";
+import { ensureProgressSchema } from "@/lib/progress-store";
 import { ensurePressSchema } from "@/lib/schema";
 
 interface HubSummaryRunRow {
   seed: string;
   mode: string;
+  difficulty: GameVariant;
   status: string;
   score: number;
   locked_tiles: number;
@@ -34,48 +38,32 @@ export async function GET(request: Request) {
   const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(60, rawDays)) : 14;
 
   try {
-    await ensurePressSchema();
+    await Promise.all([ensurePressSchema(), ensureProgressSchema(sql)]);
     const userIds = getSessionUserIds(session);
-    const [rows, aggRows] = await Promise.all([
-      (userIds.length === 1
-        ? sql`
-            SELECT seed, mode, status, score, locked_tiles, updated_at
-            FROM press_runs
-            WHERE user_id = ${userIds[0]}
-              AND mode = 'daily'
-            ORDER BY updated_at DESC
-            LIMIT 200
-          `
-        : sql`
-            SELECT seed, mode, status, score, locked_tiles, updated_at
-            FROM press_runs
-            WHERE user_id = ANY(${userIds})
-              AND mode = 'daily'
-            ORDER BY updated_at DESC
-            LIMIT 400
-          `) as Promise<unknown>,
-      (userIds.length === 1
-        ? sql`
-            SELECT
-              COUNT(DISTINCT CASE WHEN mode = 'daily' THEN seed END) AS total_solved,
-              COALESCE(MAX(score), 0) AS best_score,
-              COUNT(DISTINCT CASE WHEN status = 'full_press' THEN seed || ':' || mode || ':' || difficulty END) AS total_full_presses
-            FROM press_runs
-            WHERE user_id = ${userIds[0]}
-          `
-        : sql`
-            SELECT
-              COUNT(DISTINCT CASE WHEN mode = 'daily' THEN seed END) AS total_solved,
-              COALESCE(MAX(score), 0) AS best_score,
-              COUNT(DISTINCT CASE WHEN status = 'full_press' THEN seed || ':' || mode || ':' || difficulty END) AS total_full_presses
-            FROM press_runs
-            WHERE user_id = ANY(${userIds})
-          `) as Promise<unknown>,
+    const owners = userIds.flatMap((id) => [`neon:${id}`, `firebase:${id}`]);
+    const [completionRows, rows] = await Promise.all([
+      sql`
+        SELECT value
+        FROM letterpress_progress_items
+        WHERE owner = ANY(${owners}) AND collection = 'completions'
+      `,
+      sql`
+        SELECT seed, mode, difficulty, status, score, locked_tiles, updated_at
+        FROM press_runs
+        WHERE user_id = ANY(${userIds})
+      `,
     ]);
 
-    const normalized: PressRunSummaryInput[] = (rows as HubSummaryRunRow[]).map((r) => ({
+    const completions = completionRows.flatMap(({ value }) => {
+      const mutation = parseProgressMutation({ type: "completion", summary: value });
+      if (mutation?.type !== "completion") return [];
+      const { seed, mode, variant, status, score, lockedTiles, completedAt } = mutation.summary;
+      return [{ seed, mode, variant, status, score, lockedTiles, updatedAt: completedAt }];
+    });
+    const pressRuns: PressRunSummaryInput[] = (rows as HubSummaryRunRow[]).map((r) => ({
       seed: String(r.seed),
       mode: String(r.mode),
+      variant: r.difficulty,
       status: String(r.status),
       score: Number(r.score) || 0,
       lockedTiles: Number(r.locked_tiles) || 0,
@@ -85,17 +73,31 @@ export async function GET(request: Request) {
           : String(r.updated_at),
     }));
 
-    const reports = buildDailyReportsFromRuns(normalized, { days });
-    const agg = (aggRows as Array<{ total_solved?: unknown; best_score?: unknown; total_full_presses?: unknown }>)[0];
+    const dailyCompletions = completions.filter((run) => run.mode === "daily");
+    const durableDailyKeys = new Set(dailyCompletions.map((run) => `${run.seed}:${run.variant}`));
+    const fallbackRuns = pressRuns.filter((run) =>
+      run.mode === "daily" && !durableDailyKeys.has(`${run.seed}:${run.variant ?? "standard"}`));
+    const reports = buildDailyReportsFromRuns([...dailyCompletions, ...fallbackRuns], { days });
+
+    const solvedDates = new Set<string>();
+    const fullPresses = new Set<string>();
+    let bestScore: number | undefined;
+    for (const runs of [completions, pressRuns]) {
+      for (const run of runs) {
+        if (run.mode === "daily") solvedDates.add(run.seed);
+        if (run.status === "full_press") fullPresses.add(`${run.seed}:${run.mode}:${run.variant ?? "standard"}`);
+        bestScore = Math.max(bestScore ?? run.score, run.score);
+      }
+    }
 
     return NextResponse.json({
       synced: true,
       gameId: "letterpress",
       reports,
       stats: {
-        totalSolved: Number(agg?.total_solved) || 0,
-        bestScore: Number(agg?.best_score) || 0,
-        totalFullPresses: Number(agg?.total_full_presses) || 0,
+        totalSolved: solvedDates.size,
+        bestScore: bestScore ?? 0,
+        totalFullPresses: fullPresses.size,
       },
     });
   } catch {

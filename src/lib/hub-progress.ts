@@ -1,5 +1,5 @@
-import type { GameState } from "@/engine/types";
-import type { CompletedRunSummary, PerModeMetaStats } from "@/lib/mastery";
+import type { GameState, GameVariant } from "@/engine/types";
+import type { PerModeMetaStats } from "@/lib/mastery";
 import { parseProgressMutation, type HubDailySummary, type ProgressMutation } from "@/lib/progress";
 
 export type GameProgressStatus = "unplayed" | "in-progress" | "solved";
@@ -14,6 +14,7 @@ export interface GameProgressMetrics {
 
 export interface GameProgressReport {
   date: string;
+  puzzleId?: string;
   status: GameProgressStatus;
   summaryNote?: string;
   metrics?: GameProgressMetrics;
@@ -22,6 +23,7 @@ export interface GameProgressReport {
 
 export interface PressRunSummaryInput {
   seed: string;
+  variant?: GameVariant;
   mode: string;
   status: string;
   score: number;
@@ -30,17 +32,20 @@ export interface PressRunSummaryInput {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const variants = ["standard", "impossible"] as const;
 
 export function collectHubDailyProgress(reports: GameProgressReport[]): ProgressMutation[] {
   return reports.flatMap((report) => {
-    if (report?.status !== "solved") return [];
+    if (report?.status !== "solved" || typeof report.date !== "string" || !DATE_RE.test(report.date)) return [];
     const [label, scoreText] = typeof report.summaryNote === "string" ? report.summaryNote.split(" · ", 2) : [];
     const medal = report.metrics?.medal ?? label;
     const status = medal === "Full Press" ? "full_press" : medal === "Proof Sheet" ? "proof_sheet" : undefined;
     const legacyPlaceholder = status === "full_press" && report.metrics?.score === 0 && report.metrics?.moves === 0;
+    const key = report.puzzleId === "standard" || report.puzzleId === "impossible"
+      ? `${report.date}:${report.puzzleId}` : report.date;
     const parsed = parseProgressMutation({
       type: "field", baseRevision: 0,
-      field: { scope: "hubDaily", key: report.date, value: {
+      field: { scope: "hubDaily", key, value: {
         updatedAt: report.updatedAt,
         ...(legacyPlaceholder ? {} : {
           status,
@@ -53,14 +58,26 @@ export function collectHubDailyProgress(reports: GameProgressReport[]): Progress
   });
 }
 
-export type RecoveredDailyRun = HubDailySummary & { seed: string; completedAt: string };
+export type RecoveredDailyRun = HubDailySummary & { seed: string; variant?: GameVariant; completedAt: string };
 
 export function readRecoveredDailyRuns(mutations: ProgressMutation[]): RecoveredDailyRun[] {
-  const detailedDates = new Set(mutations.flatMap((mutation) =>
-    mutation.type === "completion" && mutation.summary.mode === "daily" ? [mutation.summary.seed] : []));
+  const detailedDates = new Set<string>();
+  const detailedVariantKeys = new Set<string>();
+  for (const mutation of mutations) {
+    if (mutation.type !== "completion" || mutation.summary.mode !== "daily") continue;
+    const { seed, variant } = mutation.summary;
+    detailedDates.add(seed);
+    detailedVariantKeys.add(`${seed}:${variant}`);
+  }
   return mutations.flatMap((mutation) => {
-    if (mutation.type !== "field" || mutation.field.scope !== "hubDaily" || detailedDates.has(mutation.field.key)) return [];
-    return [{ ...mutation.field.value, seed: mutation.field.key, completedAt: mutation.field.value.updatedAt }];
+    if (mutation.type !== "field" || mutation.field.scope !== "hubDaily") return [];
+    const { key, value } = mutation.field;
+    const [seed, variant] = key.split(":");
+    const run = { ...value, seed, completedAt: value.updatedAt };
+    if (variant === "standard" || variant === "impossible") {
+      return detailedVariantKeys.has(key) ? [] : [{ ...run, variant }];
+    }
+    return detailedDates.has(seed) ? [] : [run];
   });
 }
 
@@ -92,15 +109,17 @@ export function buildDailyReportsFromRuns(
   const referenceDate = options?.referenceDate ?? new Date();
   const cutoff = getCutoffDateStr(days + 1, referenceDate);
 
-  const bestByDate = new Map<string, PressRunSummaryInput>();
+  const bestByPuzzle = new Map<string, PressRunSummaryInput & { variant: GameVariant }>();
 
   for (const run of runs) {
     if (run.mode !== "daily" || !DATE_RE.test(run.seed) || run.seed < cutoff) {
       continue;
     }
-    const existing = bestByDate.get(run.seed);
+    const variant = run.variant ?? "standard";
+    const key = `${run.seed}:${variant}`;
+    const existing = bestByPuzzle.get(key);
     if (!existing) {
-      bestByDate.set(run.seed, run);
+      bestByPuzzle.set(key, { ...run, variant });
       continue;
     }
     const runFull = run.status === "full_press";
@@ -111,19 +130,21 @@ export function buildDailyReportsFromRuns(
       (runFull === existingFull && run.score === existing.score && run.updatedAt > existing.updatedAt);
 
     if (better) {
-      bestByDate.set(run.seed, {
+      bestByPuzzle.set(key, {
         ...run,
+        variant,
         updatedAt: run.updatedAt > existing.updatedAt ? run.updatedAt : existing.updatedAt,
       });
     } else if (run.updatedAt > existing.updatedAt) {
-      bestByDate.set(run.seed, { ...existing, updatedAt: run.updatedAt });
+      bestByPuzzle.set(key, { ...existing, updatedAt: run.updatedAt });
     }
   }
 
-  return Array.from(bestByDate.values())
-    .sort((a, b) => b.seed.localeCompare(a.seed))
+  return Array.from(bestByPuzzle.values())
+    .sort((a, b) => b.seed.localeCompare(a.seed) || a.variant.localeCompare(b.variant))
     .map((run) => ({
       date: run.seed,
+      puzzleId: run.variant,
       status: "solved" as const,
       summaryNote: formatRunSummaryNote(run.status, run.score),
       metrics: {
@@ -144,14 +165,15 @@ export function buildDailyReportsFromLocalMeta(
   const cutoff = getCutoffDateStr(days + 1, referenceDate);
 
   const runs: PressRunSummaryInput[] = [];
-  const seenRecentDates = new Set<string>();
+  const seenRecentKeys = new Set<string>();
 
-  const collectRuns = (recent: CompletedRunSummary[]) => {
-    for (const r of recent) {
+  for (const variant of variants) {
+    for (const r of modeStats[variant].recentRuns) {
       if (r.mode !== "daily" || !DATE_RE.test(r.seed)) continue;
-      seenRecentDates.add(r.seed);
+      seenRecentKeys.add(`${variant}:${r.seed}`);
       runs.push({
         seed: r.seed,
+        variant,
         mode: r.mode,
         status: r.status,
         score: r.score,
@@ -159,26 +181,22 @@ export function buildDailyReportsFromLocalMeta(
         updatedAt: r.completedAt || new Date().toISOString(),
       });
     }
-  };
-
-  collectRuns(modeStats.standard.recentRuns);
-  collectRuns(modeStats.impossible.recentRuns);
-
-  const allCompletedSeeds = new Set<string>([
-    ...modeStats.standard.completedDailySeeds,
-    ...modeStats.impossible.completedDailySeeds,
-  ]);
-  const reports = buildDailyReportsFromRuns(runs, { days, referenceDate });
-  for (const seed of allCompletedSeeds) {
-    if (!DATE_RE.test(seed) || seed < cutoff || seenRecentDates.has(seed)) continue;
-    reports.push({
-      date: seed,
-      status: "solved",
-      updatedAt: `${seed}T12:00:00.000Z`,
-    });
   }
 
-  return reports.sort((a, b) => b.date.localeCompare(a.date));
+  const reports = buildDailyReportsFromRuns(runs, { days, referenceDate });
+  for (const variant of variants) {
+    for (const seed of new Set(modeStats[variant].completedDailySeeds)) {
+      if (!DATE_RE.test(seed) || seed < cutoff || seenRecentKeys.has(`${variant}:${seed}`)) continue;
+      reports.push({
+        date: seed,
+        puzzleId: variant,
+        status: "solved",
+        updatedAt: `${seed}T12:00:00.000Z`,
+      });
+    }
+  }
+
+  return reports.sort((a, b) => b.date.localeCompare(a.date) || (a.puzzleId ?? "").localeCompare(b.puzzleId ?? ""));
 }
 
 export function buildRunProgressReport(
@@ -193,6 +211,7 @@ export function buildRunProgressReport(
   }
   return {
     date: state.seed,
+    puzzleId: state.variant,
     status: "solved",
     summaryNote: formatRunSummaryNote(state.status, state.score),
     metrics: {

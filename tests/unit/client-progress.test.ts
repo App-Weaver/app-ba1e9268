@@ -32,10 +32,13 @@ describe("offline progress client", () => {
       ...EMPTY_PER_MODE_STATS,
       standard: { ...EMPTY_PER_MODE_STATS.standard, completedDailySeeds: [seed] },
     }, { referenceDate: new Date(updatedAt) });
-    expect(report).toEqual({ date: seed, status: "solved", updatedAt });
-    const oldTransfer: GameProgressReport = { ...report, summaryNote: "Full Press",
+    expect(report).toEqual({ date: seed, puzzleId: "standard", status: "solved", updatedAt });
+    expect(readRecoveredDailyRuns(collectHubDailyProgress([report])))
+      .toEqual([{ seed, variant: "standard", updatedAt, completedAt: updatedAt }]);
+    const legacyReport: GameProgressReport = { date: seed, status: "solved", updatedAt };
+    const oldTransfer: GameProgressReport = { ...legacyReport, summaryNote: "Full Press",
       metrics: { score: 0, moves: 0, medal: "Full Press" } };
-    for (const input of [report, oldTransfer]) {
+    for (const input of [legacyReport, oldTransfer]) {
       expect(readRecoveredDailyRuns(collectHubDailyProgress([input]))).toEqual([{ seed, updatedAt, completedAt: updatedAt }]);
     }
     const proofSheet: GameProgressReport = { ...oldTransfer, summaryNote: "Proof Sheet",

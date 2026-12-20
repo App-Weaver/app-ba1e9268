@@ -98,9 +98,10 @@ function parseField(value: unknown): ProgressField | null {
   if (!record(value)) return null;
   const { scope, key } = value;
   const field = value.value;
-  if (scope === "hubDaily" && typeof key === "string" && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
-    const date = new Date(key);
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== key || !record(field)) return null;
+  if (scope === "hubDaily" && typeof key === "string" && /^\d{4}-\d{2}-\d{2}(?::(?:standard|impossible))?$/.test(key)) {
+    const [dateKey] = key.split(":");
+    const date = new Date(dateKey);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dateKey || !record(field)) return null;
     const { updatedAt, status, score, lockedTiles } = field;
     if (typeof updatedAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(updatedAt) ||
         !Number.isFinite(Date.parse(updatedAt)) ||

@@ -194,7 +194,7 @@ export function DailyArchiveModal({
                 <span>{cell.day}</span>
                 {isDone && (
                   <span
-                    aria-label={medal ? `${medal} medal` : isRecovered ? "Completed in The Margin (difficulty not recorded)" : "Completed"}
+                    aria-label={medal ? `${medal} medal` : isRecovered ? "Completed in The Margin" : "Completed"}
                     className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
                       isSelected ? "bg-[#f4ede2]" : dotClass
                     }`}
