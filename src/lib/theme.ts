@@ -54,16 +54,6 @@ export function isValidThemeId(value: string | null | undefined): value is Theme
   );
 }
 
-export function loadSavedTheme(): ThemeId {
-  if (typeof window === "undefined") return "parchment";
-  try {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return isValidThemeId(saved) ? saved : "parchment";
-  } catch {
-    return "parchment";
-  }
-}
-
 export function applyTheme(theme: ThemeId): void {
   if (typeof document !== "undefined") {
     document.documentElement.dataset.theme = theme;
@@ -78,13 +68,6 @@ export function applyTheme(theme: ThemeId): void {
       meta.name = "theme-color";
       meta.content = color;
       document.head.appendChild(meta);
-    }
-  }
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage errors
     }
   }
 }

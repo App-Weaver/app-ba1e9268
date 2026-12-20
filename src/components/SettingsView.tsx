@@ -18,12 +18,12 @@ import {
   VolumeX,
 } from "lucide-react";
 import { SignOutButton } from "@/components/sign-out-button";
-import { loadSavedPlayerName, savePlayerName } from "@/hooks/usePersistence";
+import { savePlayerName } from "@/hooks/usePersistence";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
-import { applyTheme, loadSavedTheme, THEME_OPTIONS, type ThemeId } from "@/lib/theme";
+import { THEME_OPTIONS, type ThemeId } from "@/lib/theme";
+import { readProgressField, saveProgressField } from "@/lib/browser-progress";
+import { useProgressVersion } from "./ProgressSync";
 
-const MUTE_STORAGE_KEY = "letterpress_lock_muted_v1";
-const TUTORIAL_SEEN_KEY = "letterpress_lock_tutorial_seen_v1";
 
 interface SettingsViewProps {
   user: { name: string; email: string } | null;
@@ -31,8 +31,10 @@ interface SettingsViewProps {
 
 export function SettingsView({ user }: SettingsViewProps) {
   const { canInstall, isStandalone, promptInstall } = usePwaInstall();
-  const [theme, setTheme] = useState<ThemeId>("parchment");
-  const [muted, setMuted] = useState(false);
+  useProgressVersion();
+  const theme = readProgressField("preference", "theme") ?? "parchment";
+  const muted = readProgressField("preference", "muted") ?? false;
+  const savedName = readProgressField("preference", "playerName") ?? user?.name ?? "";
   const [playerName, setPlayerName] = useState("");
   const [nameSaved, setNameSaved] = useState(false);
   const [tutorialReset, setTutorialReset] = useState(false);
@@ -41,34 +43,19 @@ export function SettingsView({ user }: SettingsViewProps) {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      setTheme(loadSavedTheme());
-      setPlayerName(loadSavedPlayerName() || user?.name || "");
-      try {
-        setMuted(window.localStorage.getItem(MUTE_STORAGE_KEY) === "1");
-      } catch {
-        // Ignore storage errors
-      }
+      setPlayerName(savedName);
     });
     return () => {
       active = false;
     };
-  }, [user?.name]);
+  }, [savedName]);
 
   function handleSelectTheme(next: ThemeId) {
-    setTheme(next);
-    applyTheme(next);
+    saveProgressField({ scope: "preference", key: "theme", value: next });
   }
 
   function handleToggleMute() {
-    setMuted((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(MUTE_STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
+    saveProgressField({ scope: "preference", key: "muted", value: !muted });
   }
 
   function handleSaveName(e: React.FormEvent) {
@@ -81,11 +68,7 @@ export function SettingsView({ user }: SettingsViewProps) {
   }
 
   function handleResetTutorial() {
-    try {
-      window.localStorage.removeItem(TUTORIAL_SEEN_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    saveProgressField({ scope: "preference", key: "tutorialSeen", value: false });
     setTutorialReset(true);
     window.setTimeout(() => setTutorialReset(false), 2500);
   }

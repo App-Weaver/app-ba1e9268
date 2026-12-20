@@ -30,6 +30,7 @@ import { useAudioHaptics } from "@/hooks/useAudioHaptics";
 import { useBoardGesture } from "@/hooks/useBoardGesture";
 import {
   getRunKey,
+  loadRecoverableGames,
   loadActivePracticeSeed,
   loadSavedGame,
   saveGameProgress,
@@ -42,6 +43,8 @@ import {
   buildRunProgressReport,
 } from "@/lib/hub-progress";
 import { getCurrentTier } from "@/lib/mastery";
+import { readProgressField, saveProgressField } from "@/lib/browser-progress";
+import { useProgressVersion } from "./ProgressSync";
 import { Board, type ReplaySlideAnimation } from "./Board";
 import { DailyArchiveModal } from "./DailyArchiveModal";
 import { Header } from "./Header";
@@ -61,7 +64,6 @@ interface StampScoreFloater {
   readonly tone: "word" | "cross" | "combo" | "par" | "penalty";
 }
 
-const TUTORIAL_SEEN_KEY = "letterpress_lock_tutorial_seen_v1";
 const INSTALL_PROMPT_SEEN_KEY = "letterpress_lock_install_prompt_seen_v1";
 
 interface LetterpressGameProps {
@@ -106,6 +108,7 @@ export function LetterpressGame({
   const [showScoring, setShowScoring] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
+  const autoTutorialRef = useRef(false);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [showNudgeConfirm, setShowNudgeConfirm] = useState(false);
   const [pendingRevealClue, setPendingRevealClue] = useState<SolutionClue | null>(null);
@@ -134,6 +137,9 @@ export function LetterpressGame({
   const feedbackTimerRef = useRef<number | null>(null);
   const replayCommitTimerRef = useRef<number | null>(null);
   const hasHydratedRef = useRef(false);
+  const restoredRef = useRef<GameState | null>(null);
+  const processedRef = useRef<GameState | null>(null);
+  const lastCanonicalRef = useRef<GameState | null>(null);
   const hubBridgeRef = useRef<HubBridge | null>(null);
   const notifiedBreakPointsRef = useRef<Set<string>>(new Set());
   const reportedInProgressSeedsRef = useRef<Set<string>>(new Set());
@@ -154,6 +160,14 @@ export function LetterpressGame({
     Boolean(user),
   );
   const activeMetaStats = modeStats[state.variant];
+  const saveCurrentBoard = useCallback(() => {
+    if (restoredRef.current !== state) saveGameProgress(state);
+  }, [state]);
+  const progressVersion = useProgressVersion();
+  const recoveries = useMemo(() => {
+    void progressVersion;
+    return loadRecoverableGames();
+  }, [progressVersion]);
 
   useEffect(() => {
     if (reportedInitialMetaRef.current) return;
@@ -252,20 +266,20 @@ export function LetterpressGame({
       if (!active) return;
       const saved = loadSavedGame(resolvedSeed, initialMode, "standard");
       hasHydratedRef.current = true;
+      const initial = saved ?? buildInitialGame(resolvedSeed, initialMode, "standard");
+      restoredRef.current = initial;
+      lastCanonicalRef.current = saved;
       if (saved) {
         if (saved.status === "full_press" || saved.status === "proof_sheet") {
           notifiedBreakPointsRef.current.add(getRunKey(saved));
         }
-        setState(saved);
       }
+      setState(initial);
       // Show visual tutorial once for brand-new players (never block deterministic test-* seeds)
       if (!resolvedSeed.startsWith("test-")) {
-        try {
-          if (window.localStorage.getItem(TUTORIAL_SEEN_KEY) !== "1") {
-            setShowTutorial(true);
-          }
-        } catch {
-          // Ignore storage errors
+        if (!readProgressField("preference", "tutorialSeen")) {
+          autoTutorialRef.current = true;
+          setShowTutorial(true);
         }
       }
     });
@@ -276,17 +290,15 @@ export function LetterpressGame({
 
   const handleCloseTutorial = useCallback(() => {
     setShowTutorial(false);
-    try {
-      window.localStorage.setItem(TUTORIAL_SEEN_KEY, "1");
-    } catch {
-      // Ignore storage errors
-    }
+    saveProgressField({ scope: "preference", key: "tutorialSeen", value: true });
   }, []);
 
   // Persist in-progress / completed board state and trigger meta-loop sync on completion
   useEffect(() => {
-    if (!hasHydratedRef.current) return;
-    saveGameProgress(state);
+    if (!hasHydratedRef.current || processedRef.current === state) return;
+    processedRef.current = state;
+    if (restoredRef.current === state) return;
+    saveCurrentBoard();
     if (
       state.mode === "daily" &&
       state.status === "playing" &&
@@ -316,7 +328,33 @@ export function LetterpressGame({
         void hubBridgeRef.current?.notifyBreakPoint("round_complete").catch(() => {});
       }
     }
-  }, [state, recordCompletedRun, modeStats.standard.completedDailySeeds, modeStats.impossible.completedDailySeeds]);
+  }, [state, saveCurrentBoard, recordCompletedRun, modeStats.standard.completedDailySeeds, modeStats.impossible.completedDailySeeds]);
+
+  useEffect(() => {
+    if (!hasHydratedRef.current) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (autoTutorialRef.current && readProgressField("preference", "tutorialSeen")) {
+        autoTutorialRef.current = false;
+        setShowTutorial(false);
+      }
+      const saved = loadSavedGame(state.seed, state.mode, state.variant);
+      if (!saved) return;
+      const previous = lastCanonicalRef.current;
+      if (JSON.stringify(saved) === JSON.stringify(state)) {
+        lastCanonicalRef.current = saved;
+        return;
+      }
+      if (JSON.stringify(saved) === JSON.stringify(previous)) return;
+      lastCanonicalRef.current = saved;
+      restoredRef.current = saved;
+      setSelectedCoords([]);
+      setShowProofSheet(false);
+      setState(saved);
+    });
+    return () => { active = false; };
+  }, [progressVersion, state]);
 
   const showTempFeedback = useCallback((msg: string) => {
     setFeedbackText(msg);
@@ -640,7 +678,7 @@ export function LetterpressGame({
   const startPracticeBoard = useCallback(
     (targetVariant?: GameVariant, forceNew = false) => {
       const nextVariant = targetVariant ?? state.variant;
-      saveGameProgress(state);
+      saveCurrentBoard();
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -660,6 +698,7 @@ export function LetterpressGame({
         if (activeSeed) {
           const saved = loadSavedGame(activeSeed, "practice", nextVariant);
           if (saved && saved.status !== "full_press" && saved.status !== "proof_sheet") {
+            restoredRef.current = saved;
             setState(saved);
             return;
           }
@@ -669,7 +708,7 @@ export function LetterpressGame({
       const stamp = `${getLocalDateSeed()}-${nextVariant[0]}${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
       setState(buildInitialGame(stamp, "practice", nextVariant));
     },
-    [state],
+    [saveCurrentBoard, state],
   );
 
   const REPLAY_PRE_SLIDE_MS = 750;
@@ -804,7 +843,7 @@ export function LetterpressGame({
   const loadDailyByDate = useCallback(
     (dateSeed: string, variantOverride?: GameVariant) => {
       const nextVariant = variantOverride ?? state.variant;
-      saveGameProgress(state);
+      saveCurrentBoard();
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -816,15 +855,17 @@ export function LetterpressGame({
       setReplayPlaying(false);
       setReplayStep(0);
       const saved = loadSavedGame(dateSeed, "daily", nextVariant);
-      setState(saved ?? buildInitialGame(dateSeed, "daily", nextVariant));
+      const next = saved ?? buildInitialGame(dateSeed, "daily", nextVariant);
+      restoredRef.current = next;
+      setState(next);
     },
-    [clearReplayAnimation, state],
+    [clearReplayAnimation, saveCurrentBoard, state],
   );
 
   const handleSwitchVariant = useCallback(
     (targetVariant: GameVariant) => {
       if (targetVariant === state.variant) return;
-      saveGameProgress(state);
+      saveCurrentBoard();
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -838,7 +879,9 @@ export function LetterpressGame({
 
       if (state.mode === "daily") {
         const saved = loadSavedGame(state.seed, "daily", targetVariant);
-        setState(saved ?? buildInitialGame(state.seed, "daily", targetVariant));
+        const next = saved ?? buildInitialGame(state.seed, "daily", targetVariant);
+        restoredRef.current = next;
+        setState(next);
         return;
       }
 
@@ -851,6 +894,7 @@ export function LetterpressGame({
       if (activePracticeSeed) {
         const saved = loadSavedGame(activePracticeSeed, "practice", targetVariant);
         if (saved) {
+          restoredRef.current = saved;
           setState(saved);
           return;
         }
@@ -858,7 +902,7 @@ export function LetterpressGame({
       const stamp = `${getLocalDateSeed()}-${targetVariant[0]}${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
       setState(buildInitialGame(stamp, "practice", targetVariant));
     },
-    [clearReplayAnimation, state],
+    [clearReplayAnimation, saveCurrentBoard, state],
   );
 
   const handleSwitchMode = useCallback(
@@ -964,8 +1008,34 @@ export function LetterpressGame({
       <Header
         muted={audio.muted}
         onToggleMute={audio.toggleMute}
-        onOpenTutorial={() => setShowTutorial(true)}
+        onOpenTutorial={() => {
+          autoTutorialRef.current = false;
+          setShowTutorial(true);
+        }}
       />
+      {recoveries.length > 0 && (
+        <details className="relative z-20 shrink-0 text-xs">
+          <summary className="cursor-pointer">Recoverable boards ({recoveries.length})</summary>
+          <ul className="absolute left-0 top-full max-h-48 max-w-full overflow-y-auto rounded border bg-background p-2">
+            {recoveries.map((saved, index) => (
+              <li key={index}>
+                <button type="button" className="block px-2 py-1 underline" onClick={() => {
+                  saveCurrentBoard();
+                  clearReplayAnimation();
+                  setReplayActive(false);
+                  setShowProofSheet(false);
+                  setSelectedCoords([]);
+                  lastCanonicalRef.current = loadSavedGame(saved.seed, saved.mode, saved.variant);
+                  restoredRef.current = saved;
+                  setState(saved);
+                }}>
+                  {saved.variant} · {saved.mode} · {saved.seed} · {saved.slidesUsed} slides · {saved.score} points
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-[6px] lg:grid lg:max-h-[960px] lg:grid-cols-[minmax(0,1fr)_minmax(350px,420px)] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(390px,460px)] xl:gap-8 2xl:max-h-[1080px] 2xl:grid-cols-[minmax(0,1fr)_minmax(460px,560px)] 2xl:gap-10 3xl:max-h-[1320px] 3xl:grid-cols-[minmax(0,1fr)_minmax(560px,680px)] 3xl:gap-12">
         {/* Left Column on Desktop (flattens via display:contents on mobile) */}

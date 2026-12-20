@@ -260,10 +260,7 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
     getEntitlements: () => sendRpc<Entitlements>("getEntitlements", undefined, QUERY_TIMEOUT_MS),
     getAuthSession: () =>
       sendRpc<HubAuthSession | null>("getAuthSession", undefined, QUERY_TIMEOUT_MS)
-        .then((session) => {
-          setHubAuthToken(session?.accessToken ?? null);
-          return session ?? null;
-        })
+        .then((session) => session ?? null)
         .catch(() => null),
     isRewardedAdReady: (placement) =>
       sendRpc<boolean>("isRewardedAdReady", { placement }, QUERY_TIMEOUT_MS),

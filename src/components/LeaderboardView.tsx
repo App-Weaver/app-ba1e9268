@@ -15,6 +15,8 @@ import {
 } from "@/hooks/usePersistence";
 import { limitTopScoresPerPlayer, type LeaderboardEntry } from "@/lib/leaderboard";
 import type { CompletedRunSummary, GolfMedal } from "@/lib/mastery";
+import { activeProgressScope } from "@/lib/browser-progress";
+import { useProgressVersion } from "./ProgressSync";
 
 interface LeaderboardViewProps {
   defaultPlayerName: string;
@@ -39,20 +41,24 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
   const [postedRuns, setPostedRuns] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const version = useProgressVersion();
+  const savedName = loadSavedPlayerName() || defaultPlayerName;
 
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      const savedName = loadSavedPlayerName() || defaultPlayerName;
-      setPlayerName(savedName);
       setLocalRuns(readLocalMeta(variant).recentRuns);
       setPostedRuns(readAutoPostedMap());
     });
     return () => {
       active = false;
     };
-  }, [defaultPlayerName, variant]);
+  }, [version, variant]);
+
+  useEffect(() => {
+    queueMicrotask(() => setPlayerName(savedName));
+  }, [savedName]);
 
   const loadEntries = useCallback(
     async (targetScope: LeaderboardScope, targetVariant: GameVariant): Promise<LeaderboardEntry[]> => {
@@ -115,6 +121,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
       return;
     }
     setSubmitting(true);
+    const ownerScope = activeProgressScope();
     setSubmitMessage(null);
     savePlayerName(trimmed);
     try {
@@ -140,7 +147,7 @@ export function LeaderboardView({ defaultPlayerName }: LeaderboardViewProps) {
         | null;
       if (data?.ok) {
         if (bestLocalRunKey) {
-          saveAutoPostedEntry(bestLocalRunKey, trimmed);
+          saveAutoPostedEntry(bestLocalRunKey, trimmed, ownerScope);
           setPostedRuns((prev) => ({ ...prev, [bestLocalRunKey]: trimmed }));
         }
         setSubmitMessage(

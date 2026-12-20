@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-
-const MUTE_STORAGE_KEY = "letterpress_lock_muted_v1";
+import { useCallback, useRef } from "react";
+import { useProgressVersion } from "@/components/ProgressSync";
+import { readProgressField, saveProgressField } from "@/lib/browser-progress";
 
 function safeVibrate(pattern: number | number[]) {
   if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
@@ -15,35 +15,12 @@ function safeVibrate(pattern: number | number[]) {
 }
 
 export function useAudioHaptics() {
-  const [muted, setMuted] = useState(false);
+  useProgressVersion();
+  const muted = readProgressField("preference", "muted") ?? false;
   const ctxRef = useRef<AudioContext | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      try {
-        const saved = window.localStorage.getItem(MUTE_STORAGE_KEY);
-        if (saved === "1") setMuted(true);
-      } catch {
-        // Ignore storage errors
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const toggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(MUTE_STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
+    saveProgressField({ scope: "preference", key: "muted", value: !readProgressField("preference", "muted") });
   }, []);
 
   const ensureContext = useCallback((): AudioContext | null => {

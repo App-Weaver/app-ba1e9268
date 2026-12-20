@@ -11,7 +11,8 @@ import {
   generateShareText,
 } from "@/engine/engine";
 import { NUDGE_SCORE_PENALTY, type GameState } from "@/engine/types";
-import { loadSavedPlayerName, savePlayerName } from "@/hooks/usePersistence";
+import { getRunKey, loadSavedPlayerName, saveAutoPostedEntry, savePlayerName } from "@/hooks/usePersistence";
+import { activeProgressScope } from "@/lib/browser-progress";
 import { getClosestMilestone, getCurrentTier, type PressMetaStats } from "@/lib/mastery";
 
 interface ProofSheetModalProps {
@@ -85,6 +86,7 @@ export function ProofSheetModal({
       return;
     }
     setLbSubmitting(true);
+    const ownerScope = activeProgressScope();
     setLbError(null);
     savePlayerName(trimmed);
     try {
@@ -109,6 +111,7 @@ export function ProofSheetModal({
         | { ok: false; message?: string }
         | null;
       if (data?.ok) {
+        if (!state.seed.startsWith("test-")) saveAutoPostedEntry(getRunKey(state), trimmed, ownerScope);
         setLbSubmitted(true);
       } else {
         setLbError(data?.message ?? "Could not post score.");
@@ -309,9 +312,9 @@ export function ProofSheetModal({
               data-testid="leaderboard-submitted-msg"
               className="mt-1.5 text-xs font-semibold text-[#2d6a3e]"
             >
-              {autoPostedAs
-                ? `Auto-posted as ${autoPostedAs}!`
-                : `Posted as ${playerName.trim()}!`}
+              {lbSubmitted
+                ? `Posted as ${playerName.trim()}!`
+                : `Auto-posted as ${autoPostedAs}!`}
             </p>
           ) : (
             <div className="mt-1.5 flex items-center gap-1.5">
