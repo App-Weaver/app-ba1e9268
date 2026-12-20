@@ -156,7 +156,8 @@ export function StatsView({
   }
 
   const stats = allStats[selectedVariant];
-  const recentRuns = [...stats.recentRuns, ...recoveredRuns]
+  const ledgerDailySeeds = new Set(cloudRuns.filter((run) => run.mode === "daily").map((run) => run.seed));
+  const recentRuns = [...stats.recentRuns, ...recoveredRuns.filter((run) => !ledgerDailySeeds.has(run.seed))]
     .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
     .slice(0, 12);
 
