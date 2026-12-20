@@ -33,6 +33,7 @@ import {
   loadRecoverableGames,
   loadActivePracticeSeed,
   loadSavedGame,
+  readLocalRecoveredRuns,
   saveGameProgress,
   usePersistence,
 } from "@/hooks/usePersistence";
@@ -1609,6 +1610,7 @@ export function LetterpressGame({
         <DailyArchiveModal
           activeSeed={state.seed}
           completedDailySeeds={activeMetaStats.completedDailySeeds}
+          recoveredDailySeeds={readLocalRecoveredRuns().map((run) => run.seed)}
           dailyMedals={activeMetaStats.dailyMedals}
           onSelectDate={(dateSeed) => loadDailyByDate(dateSeed, state.variant)}
           onClose={() => setShowArchive(false)}

@@ -15,13 +15,21 @@ export type LegacyBaseline = Pick<PressMetaStats,
   typeof baselineCounters[number] | "bestScore" | "completedDailySeeds" | "dailyMedals"
 > & { variant: GameVariant };
 
+export type HubDailySummary = {
+  updatedAt: string;
+  status?: "full_press" | "proof_sheet";
+  score?: number;
+  lockedTiles?: number;
+};
+
 export type ProgressField =
   | { scope: "practice"; key: GameVariant; value: string | null }
   | { scope: "receipt"; key: string; value: string }
   | { scope: "preference"; key: "muted" | "tutorialSeen"; value: boolean }
   | { scope: "preference"; key: "theme"; value: ThemeId }
   | { scope: "preference"; key: "playerName"; value: string }
-  | { scope: "legacyBaseline"; key: string; value: LegacyBaseline };
+  | { scope: "legacyBaseline"; key: string; value: LegacyBaseline }
+  | { scope: "hubDaily"; key: string; value: HubDailySummary };
 
 export type ProgressMutation =
   | { type: "checkpoint"; key: BoardKey; baseRevision: number; snapshot: Record<string, unknown>; rank: number; score: number }
@@ -90,6 +98,18 @@ function parseField(value: unknown): ProgressField | null {
   if (!record(value)) return null;
   const { scope, key } = value;
   const field = value.value;
+  if (scope === "hubDaily" && typeof key === "string" && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    const date = new Date(key);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== key || !record(field)) return null;
+    const { updatedAt, status, score, lockedTiles } = field;
+    if (typeof updatedAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(updatedAt) ||
+        !Number.isFinite(Date.parse(updatedAt)) ||
+        (status !== undefined && status !== "full_press" && status !== "proof_sheet") ||
+        (score !== undefined && !integer(score, -2_147_483_648)) ||
+        (lockedTiles !== undefined && !integer(lockedTiles, 0, BOARD_SIZE ** 2))) return null;
+    return { scope, key, value: { updatedAt, ...(status !== undefined && { status }),
+      ...(score !== undefined && { score }), ...(lockedTiles !== undefined && { lockedTiles }) } };
+  }
   if (scope === "legacyBaseline" && seed(key) && parseBaseline(field)) {
     const { variant, bestScore, completedDailySeeds, dailyMedals } = field;
     const counters = Object.fromEntries(baselineCounters.map((counter) => [counter, field[counter]]));

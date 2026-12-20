@@ -31,6 +31,9 @@ not cacheable.
   `linkedFrom` identifies the previous Firebase scope. Omit the cursor for the
   first page and stop at `null`. Collections are `checkpoints` (the default),
   `recoveries`, `completions`, and `fields`.
+  Pass `includeHubDaily=1` on `fields` requests to receive recovered Margin
+  summaries. Older clients can omit it; always follow the cursor even when
+  filtering leaves the current page empty.
 - `POST /api/progress` accepts one JSON mutation (up to 1 MiB). Include the
   queue's `expectedOwner` in the top-level body. If it differs from the
   authenticated owner, the request returns `409 { outcome: "owner_mismatch", owner }`
@@ -58,6 +61,10 @@ not cacheable.
     import key (per source and variant), and value containing the variant,
     unmatched counters, best score, completed daily seeds and daily medals.
     They are saved and read back through `fields` independently of completions.
+  - The Margin's recovered daily solves use a field with scope `hubDaily` and
+    the puzzle date as the key. These summaries appear in the calendar and
+    Recent Runs until a detailed run for the same day is available. They do
+    not reconstruct boards, difficulty, golf medals, or slides.
 
 The existing `/api/runs` and `/api/hub-summary` behavior is unchanged. Progress
 writes do not post public leaderboard scores or replace those endpoints.

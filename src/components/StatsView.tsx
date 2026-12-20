@@ -21,6 +21,7 @@ import type { GameVariant } from "@/engine/types";
 import {
   loadSavedPlayerName,
   readAllModeMeta,
+  readLocalRecoveredRuns,
   savePlayerName,
 } from "@/hooks/usePersistence";
 import {
@@ -30,7 +31,7 @@ import {
   type GolfMedal,
   type PerModeMetaStats,
 } from "@/lib/mastery";
-import { buildDailyReportsFromLocalMeta } from "@/lib/hub-progress";
+import { buildDailyReportsFromLocalMeta, type RecoveredDailyRun } from "@/lib/hub-progress";
 import { HubTransferCard } from "./HubTransferCard";
 
 export interface CloudLedgerRun {
@@ -72,6 +73,7 @@ export function StatsView({
   dbConfigured = false,
 }: StatsViewProps) {
   const [allStats, setAllStats] = useState<PerModeMetaStats>(EMPTY_PER_MODE_STATS);
+  const [recoveredRuns, setRecoveredRuns] = useState<RecoveredDailyRun[]>([]);
   const [selectedVariant, setSelectedVariant] = useState<GameVariant>("standard");
   const [ledgerPlayerName, setLedgerPlayerName] = useState("");
   const [postingRunId, setPostingRunId] = useState<number | null>(null);
@@ -85,6 +87,7 @@ export function StatsView({
     queueMicrotask(() => {
       if (!active) return;
       setAllStats(readAllModeMeta());
+      setRecoveredRuns(readLocalRecoveredRuns());
     });
     return () => {
       active = false;
@@ -153,6 +156,9 @@ export function StatsView({
   }
 
   const stats = allStats[selectedVariant];
+  const recentRuns = [...stats.recentRuns, ...recoveredRuns]
+    .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
+    .slice(0, 12);
 
   const tier = getCurrentTier(stats);
   const milestone = getClosestMilestone(stats);
@@ -339,14 +345,14 @@ export function StatsView({
       {/* Recent Runs */}
       <section className="mt-4">
         <h2 className="text-xs font-bold tracking-wider text-[#5e5145] uppercase">Recent Runs</h2>
-        {stats.recentRuns.length === 0 ? (
+        {recentRuns.length === 0 ? (
           <div className="mt-2 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-5 text-center text-xs text-[#6d5f52]">
             Complete a Daily or Practice puzzle to see your run history here.
           </div>
         ) : (
           <ul className="mt-2 space-y-2">
-            {stats.recentRuns.slice(0, 12).map((run, idx) => {
-              const badge = medalBadge(run.medal);
+            {recentRuns.map((run, idx) => {
+              const badge = "medal" in run ? medalBadge(run.medal) : null;
               const isDateSeed = /^\d{4}-\d{2}-\d{2}$/.test(run.seed);
               return (
                 <li
@@ -356,14 +362,22 @@ export function StatsView({
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="font-mono font-bold text-[#231e1a]">{run.seed}</span>
-                      <span
-                        className={`rounded-full border px-1.5 py-0.2 text-[10px] font-bold uppercase ${badge.cls}`}
-                      >
-                        {badge.label}
-                      </span>
+                      {badge ? (
+                        <span className={`rounded-full border px-1.5 py-0.2 text-[10px] font-bold uppercase ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-[#6d5f52]">The Margin · Difficulty not recorded</span>
+                      )}
                     </div>
                     <p className="mt-0.5 text-[11px] text-[#6d5f52]">
-                      {run.score} pts · {run.slidesUsed}/{run.parSlides} slides · {run.lockedTiles}/25
+                      {"slidesUsed" in run
+                        ? `${run.score} pts · ${run.slidesUsed}/${run.parSlides} slides · ${run.lockedTiles}/25`
+                        : [
+                            run.status === "full_press" ? "Full Press" : run.status === "proof_sheet" ? "Proof Sheet" : "Solved",
+                            run.score !== undefined && `${run.score} pts`,
+                            run.lockedTiles !== undefined && `${run.lockedTiles}/25`,
+                          ].filter(Boolean).join(" · ")}
                     </p>
                   </div>
                   {isDateSeed && (

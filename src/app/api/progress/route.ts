@@ -43,7 +43,11 @@ export async function GET(request: Request) {
     const sql = getSql();
     if (!sql) return reply({ error: "Progress database not configured." }, 503);
     await ensureProgressSchema(sql);
-    return reply({ ...await readProgress(sql, account.owner, collection, cursor), ...account });
+    const page = await readProgress(sql, account.owner, collection, cursor);
+    const items = collection === "fields" && params.get("includeHubDaily") !== "1"
+      ? page.items.filter(({ value }) => value?.scope !== "hubDaily")
+      : page.items;
+    return reply({ ...page, items, ...account });
   } catch {
     return reply({ error: "Could not load progress." }, 500);
   }

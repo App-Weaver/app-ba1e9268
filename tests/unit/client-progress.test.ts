@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGameState, finishProofSheet } from "@/engine/engine";
+import { createGameState, finishProofSheet, recordNudgeUsed } from "@/engine/engine";
 import { generateBoard } from "@/engine/generator";
 import { createProgressStore, guestScope, progressPrefix } from "@/lib/client-progress";
+import { buildDailyReportsFromLocalMeta, buildRunProgressReport, collectHubDailyProgress, readRecoveredDailyRuns, type GameProgressReport } from "@/lib/hub-progress";
+import { EMPTY_PER_MODE_STATS } from "@/lib/mastery";
+import { completionSummary } from "@/lib/progress-migration";
 import { collectLegacyProgress } from "@/lib/progress-migration";
 import { deriveStats } from "@/lib/progress-stats";
 
@@ -22,6 +25,72 @@ const field = (value: unknown) => ({ type: "field", baseRevision: 0, field: valu
 const blank = (owner = account) => Response.json({ owner, items: [], nextCursor: null });
 
 describe("offline progress client", () => {
+  it("recovers legacy date-only solves without treating old transfer placeholders as results", () => {
+    const seed = "2026-12-18";
+    const updatedAt = seed + "T12:00:00.000Z";
+    const [report] = buildDailyReportsFromLocalMeta({
+      ...EMPTY_PER_MODE_STATS,
+      standard: { ...EMPTY_PER_MODE_STATS.standard, completedDailySeeds: [seed] },
+    }, { referenceDate: new Date(updatedAt) });
+    expect(report).toEqual({ date: seed, status: "solved", updatedAt });
+    const oldTransfer: GameProgressReport = { ...report, summaryNote: "Full Press",
+      metrics: { score: 0, moves: 0, medal: "Full Press" } };
+    for (const input of [report, oldTransfer]) {
+      expect(readRecoveredDailyRuns(collectHubDailyProgress([input]))).toEqual([{ seed, updatedAt, completedAt: updatedAt }]);
+    }
+    const proofSheet: GameProgressReport = { ...oldTransfer, summaryNote: "Proof Sheet",
+      metrics: { score: 0, moves: 0, medal: "Proof Sheet" } };
+    expect(readRecoveredDailyRuns(collectHubDailyProgress([proofSheet])))
+      .toEqual([expect.objectContaining({ status: "proof_sheet", score: 0, lockedTiles: 0 })]);
+  });
+
+  it("recovers a negative-score Proof Sheet even when the hub only preserves its score in the note", () => {
+    const seed = "2026-12-18";
+    const state = finishProofSheet(recordNudgeUsed(createGameState(generateBoard(seed))));
+    expect(state.score).toBeLessThan(0);
+    const report = buildRunProgressReport(state, 0)!;
+    const expected = { seed, status: "proof_sheet", score: state.score, lockedTiles: 0 };
+    expect(readRecoveredDailyRuns(collectHubDailyProgress([report]))).toEqual([expect.objectContaining(expected)]);
+    expect(readRecoveredDailyRuns(collectHubDailyProgress([{ ...report, metrics: { moves: 0 } }])))
+      .toEqual([expect.objectContaining(expected)]);
+  });
+
+  it("recovers solved Margin days, persists and syncs them once, and prefers detailed runs when available", async () => {
+    const disk = new MemoryStorage();
+    const store = createProgressStore(disk);
+    const seed = "2026-12-18";
+    const updatedAt = "2026-12-19T12:00:00.000Z";
+    const report: GameProgressReport = { date: seed, updatedAt, status: "solved", summaryNote: "Proof Sheet · 840" };
+    const [summary] = collectHubDailyProgress([
+      report,
+      { ...report, date: "2026-12-17", status: "in-progress" },
+      { ...report, date: "2026-02-31" },
+    ]);
+    expect(collectHubDailyProgress([{ ...report, date: "2026-02-31" }])).toEqual([]);
+    expect(store.enqueue(account, summary)).toBe(true);
+    expect(store.enqueue(account, summary)).toBe(false);
+    expect(store.enqueue(account, collectHubDailyProgress([{ ...report, updatedAt: "2026-12-18T12:00:00.000Z" }])[0])).toBe(false);
+    const reopened = createProgressStore(disk);
+    expect(readRecoveredDailyRuns(reopened.history(account))).toEqual([
+      { seed, updatedAt, completedAt: updatedAt, status: "proof_sheet", score: 840 },
+    ]);
+    expect(readRecoveredDailyRuns(reopened.history(other))).toEqual([]);
+    const saved = { scope: "hubDaily", key: seed, value: { updatedAt, status: "proof_sheet", score: 840 } };
+    const request = vi.fn<typeof fetch>(async (_url, init) => init?.method === "POST"
+      ? Response.json({ outcome: "saved", item: { revision: 1, value: saved } }) : blank());
+    await reopened.sync(account, request);
+    expect(JSON.parse(String(request.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ expectedOwner: account, field: saved });
+    expect(reopened.read(account).pending).toEqual({});
+
+    const fresh = createProgressStore(new MemoryStorage());
+    await fresh.sync(account, async (url) => String(url).includes("includeHubDaily=1")
+      ? Response.json({ owner: account, nextCursor: null, items: [{ revision: 1, value: saved }] }) : blank());
+    expect(readRecoveredDailyRuns(fresh.history(account))).toHaveLength(1);
+    const detailed = completionSummary(finishProofSheet(createGameState(generateBoard(seed, { difficulty: "journeyman" }))));
+    expect(fresh.enqueue(account, { type: "completion", summary: detailed })).toBe(true);
+    expect(readRecoveredDailyRuns(fresh.history(account))).toEqual([]);
+  });
+
   it("persists pending changes across reload and retains them on owner mismatch", async () => {
     const disk = new MemoryStorage();
     createProgressStore(disk).enqueue(account, field(muted));

@@ -8,6 +8,7 @@ import type { GolfMedal } from "@/lib/mastery";
 interface DailyArchiveModalProps {
   activeSeed: string;
   completedDailySeeds: readonly string[];
+  recoveredDailySeeds: readonly string[];
   dailyMedals: Readonly<Record<string, GolfMedal>>;
   onSelectDate: (dateSeed: string) => void;
   onClose: () => void;
@@ -30,6 +31,7 @@ function formatDateSeed(year: number, month: number, day: number): string {
 export function DailyArchiveModal({
   activeSeed,
   completedDailySeeds,
+  recoveredDailySeeds,
   dailyMedals,
   onSelectDate,
   onClose,
@@ -45,6 +47,7 @@ export function DailyArchiveModal({
   const [viewMonth, setViewMonth] = useState(initialParts.month);
 
   const completedSet = useMemo(() => new Set(completedDailySeeds), [completedDailySeeds]);
+  const recoveredSet = useMemo(() => new Set(recoveredDailySeeds), [recoveredDailySeeds]);
 
   const monthLabel = useMemo(() => {
     const d = new Date(viewYear, viewMonth, 1);
@@ -162,7 +165,8 @@ export function DailyArchiveModal({
             const isSelected = cell.seed === activeSeed;
             const isToday = cell.seed === todaySeed;
             const medal = dailyMedals[cell.seed];
-            const isDone = Boolean(medal) || completedSet.has(cell.seed);
+            const isRecovered = !medal && !completedSet.has(cell.seed) && recoveredSet.has(cell.seed);
+            const isDone = Boolean(medal) || completedSet.has(cell.seed) || isRecovered;
             const dotClass =
               medal === "gold"
                 ? "bg-[#d49a3a]"
@@ -190,7 +194,7 @@ export function DailyArchiveModal({
                 <span>{cell.day}</span>
                 {isDone && (
                   <span
-                    aria-label={medal ? `${medal} medal` : "Completed"}
+                    aria-label={medal ? `${medal} medal` : isRecovered ? "Completed in The Margin (difficulty not recorded)" : "Completed"}
                     className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
                       isSelected ? "bg-[#f4ede2]" : dotClass
                     }`}

@@ -52,6 +52,21 @@ afterEach(() => {
 });
 
 describe("/api/progress", () => {
+  it("only sends recovered Hub fields to clients that opt in, preserving the page cursor", async () => {
+    neonCookie();
+    mocks.getSql.mockReturnValue(mocks.sql);
+    const item = { revision: 1, value: { scope: "hubDaily", key: "2026-12-18",
+      value: { updatedAt: "2026-12-19T12:00:00.000Z" } } };
+    mocks.readProgress.mockResolvedValue({ items: [item], nextCursor: "11" });
+    const fieldsUrl = url + "?collection=fields&cursor=0";
+    expect(await (await GET(new Request(fieldsUrl))).json()).toEqual({
+      owner: "neon:letterpress-account", items: [], nextCursor: "11",
+    });
+    expect(await (await GET(new Request(fieldsUrl + "&includeHubDaily=1"))).json()).toEqual({
+      owner: "neon:letterpress-account", items: [item], nextCursor: "11",
+    });
+  });
+
   it("requires authentication and does not fall back to cookies for an invalid bearer", async () => {
     expect((await GET(request())).status).toBe(401);
     neonCookie();

@@ -47,6 +47,7 @@ export interface HubBridge {
   requestRewardedAd(placement: AdPlacement): Promise<RewardedAdResult>;
   notifyBreakPoint(reason: BreakPointReason): Promise<void>;
   reportProgress(reports: GameProgressReport | GameProgressReport[]): Promise<void>;
+  getProgress(userId: string | null): Promise<GameProgressReport[]>;
   exitToHub(): void;
   destroy(): void;
 }
@@ -176,6 +177,9 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
       async reportProgress() {
         // Standalone web no-op
       },
+      async getProgress() {
+        return [];
+      },
       exitToHub() {
         if (typeof window !== "undefined") {
           window.history.back();
@@ -190,7 +194,7 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
   let destroyed = false;
 
   const onMessage = (event: MessageEvent): void => {
-    if (event.origin !== targetOrigin || typeof event.data !== "object" || event.data === null) {
+    if (event.origin !== targetOrigin || event.source !== window.parent || typeof event.data !== "object" || event.data === null) {
       return;
     }
     const data = event.data as Record<string, unknown>;
@@ -273,6 +277,10 @@ export function createHubBridge(options: CreateHubBridgeOptions = {}): HubBridge
       if (reports.length === 0) return Promise.resolve();
       return sendRpc<void>("reportProgress", { reports }, QUERY_TIMEOUT_MS).catch(() => {});
     },
+    getProgress: (userId) =>
+      sendRpc<GameProgressReport[]>("getProgress", { userId }, QUERY_TIMEOUT_MS)
+        .then((reports) => Array.isArray(reports) ? reports : [])
+        .catch(() => []),
     exitToHub() {
       if (destroyed) return;
       window.parent.postMessage(
