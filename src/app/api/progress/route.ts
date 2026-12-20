@@ -11,18 +11,23 @@ function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-async function progressOwner(request: Request): Promise<string | null> {
-  const session = await getServerSession();
-  if (!session) return null;
+async function progressOwner(request: Request): Promise<string | NextResponse> {
+  let session;
+  try {
+    session = await getServerSession({ strictFirebaseLinkLookup: true });
+  } catch {
+    return reply({ error: "Could not resolve progress account." }, 503);
+  }
+  if (!session) return reply({ error: "Unauthorized" }, 401);
   const isFirebase = session.session.id.startsWith("firebase:");
-  if (request.headers.has("authorization") && !isFirebase) return null;
+  if (request.headers.has("authorization") && !isFirebase) return reply({ error: "Unauthorized" }, 401);
   const isLinked = (session.user.linkedUserIds?.length ?? 0) > 1;
   return `${isFirebase && !isLinked ? "firebase" : "neon"}:${session.user.id}`;
 }
 
 export async function GET(request: Request) {
   const owner = await progressOwner(request);
-  if (!owner) return reply({ error: "Unauthorized" }, 401);
+  if (typeof owner !== "string") return owner;
 
   const params = new URL(request.url).searchParams;
   const collection = collections.find((value) => value === (params.get("collection") ?? "checkpoints"));
@@ -43,7 +48,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const owner = await progressOwner(request);
-  if (!owner) return reply({ error: "Unauthorized" }, 401);
+  if (typeof owner !== "string") return owner;
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return reply({ error: "Expected application/json." }, 415);
   }

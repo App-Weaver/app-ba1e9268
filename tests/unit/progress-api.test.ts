@@ -97,6 +97,24 @@ describe("/api/progress", () => {
     expect(mocks.readProgress.mock.calls.map((call) => call[1])).toEqual([
       "neon:letterpress-account", "neon:letterpress-account", "firebase:margin-account",
     ]);
+
+    const mutation = {
+      type: "field", baseRevision: 0, field: { scope: "preference", key: "muted", value: true },
+    };
+    mocks.readProgress.mockClear();
+    mocks.sql.mockRejectedValue(new Error("account lookup unavailable"));
+    expect((await GET(request(bearer(true)))).status).toBe(503);
+    expect((await POST(request(bearer(true), mutation))).status).toBe(503);
+    expect(mocks.readProgress).not.toHaveBeenCalled();
+    expect(mocks.saveProgress).not.toHaveBeenCalled();
+
+    mocks.saveProgress.mockResolvedValue({ outcome: "saved" });
+    mocks.sql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: "letterpress-account" }]);
+    expect((await POST(request(bearer(true), mutation))).status).toBe(200);
+    expect((await POST(request(bearer(true), mutation))).status).toBe(200);
+    expect(mocks.saveProgress.mock.calls.map((call) => call[1])).toEqual([
+      "firebase:margin-account", "neon:letterpress-account",
+    ]);
   });
 
   it("derives checkpoint identity from the snapshot and ownership from the session", async () => {
