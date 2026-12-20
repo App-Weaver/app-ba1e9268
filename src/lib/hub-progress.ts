@@ -37,12 +37,16 @@ export function collectHubDailyProgress(reports: GameProgressReport[]): Progress
     const [label, scoreText] = typeof report.summaryNote === "string" ? report.summaryNote.split(" · ", 2) : [];
     const medal = report.metrics?.medal ?? label;
     const status = medal === "Full Press" ? "full_press" : medal === "Proof Sheet" ? "proof_sheet" : undefined;
+    const legacyPlaceholder = status === "full_press" && report.metrics?.score === 0 && report.metrics?.moves === 0;
     const parsed = parseProgressMutation({
       type: "field", baseRevision: 0,
       field: { scope: "hubDaily", key: report.date, value: {
-        updatedAt: report.updatedAt, status,
-        score: report.metrics?.score ?? (status && scoreText && /^-?\d+$/.test(scoreText) ? Number(scoreText) : undefined),
-        lockedTiles: report.metrics?.moves,
+        updatedAt: report.updatedAt,
+        ...(legacyPlaceholder ? {} : {
+          status,
+          score: report.metrics?.score ?? (status && scoreText && /^-?\d+$/.test(scoreText) ? Number(scoreText) : undefined),
+          lockedTiles: report.metrics?.moves,
+        }),
       } },
     });
     return parsed ? [parsed] : [];
@@ -164,19 +168,17 @@ export function buildDailyReportsFromLocalMeta(
     ...modeStats.standard.completedDailySeeds,
     ...modeStats.impossible.completedDailySeeds,
   ]);
+  const reports = buildDailyReportsFromRuns(runs, { days, referenceDate });
   for (const seed of allCompletedSeeds) {
     if (!DATE_RE.test(seed) || seed < cutoff || seenRecentDates.has(seed)) continue;
-    runs.push({
-      seed,
-      mode: "daily",
-      status: "full_press",
-      score: 0,
-      lockedTiles: 0,
+    reports.push({
+      date: seed,
+      status: "solved",
       updatedAt: `${seed}T12:00:00.000Z`,
     });
   }
 
-  return buildDailyReportsFromRuns(runs, { days, referenceDate });
+  return reports.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export function buildRunProgressReport(

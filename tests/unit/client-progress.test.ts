@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createGameState, finishProofSheet, recordNudgeUsed } from "@/engine/engine";
 import { generateBoard } from "@/engine/generator";
 import { createProgressStore, guestScope, progressPrefix } from "@/lib/client-progress";
-import { buildRunProgressReport, collectHubDailyProgress, readRecoveredDailyRuns, type GameProgressReport } from "@/lib/hub-progress";
+import { buildDailyReportsFromLocalMeta, buildRunProgressReport, collectHubDailyProgress, readRecoveredDailyRuns, type GameProgressReport } from "@/lib/hub-progress";
+import { EMPTY_PER_MODE_STATS } from "@/lib/mastery";
 import { completionSummary } from "@/lib/progress-migration";
 import { collectLegacyProgress } from "@/lib/progress-migration";
 import { deriveStats } from "@/lib/progress-stats";
@@ -24,6 +25,25 @@ const field = (value: unknown) => ({ type: "field", baseRevision: 0, field: valu
 const blank = (owner = account) => Response.json({ owner, items: [], nextCursor: null });
 
 describe("offline progress client", () => {
+  it("recovers legacy date-only solves without treating old transfer placeholders as results", () => {
+    const seed = "2026-12-18";
+    const updatedAt = seed + "T12:00:00.000Z";
+    const [report] = buildDailyReportsFromLocalMeta({
+      ...EMPTY_PER_MODE_STATS,
+      standard: { ...EMPTY_PER_MODE_STATS.standard, completedDailySeeds: [seed] },
+    }, { referenceDate: new Date(updatedAt) });
+    expect(report).toEqual({ date: seed, status: "solved", updatedAt });
+    const oldTransfer: GameProgressReport = { ...report, summaryNote: "Full Press",
+      metrics: { score: 0, moves: 0, medal: "Full Press" } };
+    for (const input of [report, oldTransfer]) {
+      expect(readRecoveredDailyRuns(collectHubDailyProgress([input]))).toEqual([{ seed, updatedAt, completedAt: updatedAt }]);
+    }
+    const proofSheet: GameProgressReport = { ...oldTransfer, summaryNote: "Proof Sheet",
+      metrics: { score: 0, moves: 0, medal: "Proof Sheet" } };
+    expect(readRecoveredDailyRuns(collectHubDailyProgress([proofSheet])))
+      .toEqual([expect.objectContaining({ status: "proof_sheet", score: 0, lockedTiles: 0 })]);
+  });
+
   it("recovers a negative-score Proof Sheet even when the hub only preserves its score in the note", () => {
     const seed = "2026-12-18";
     const state = finishProofSheet(recordNudgeUsed(createGameState(generateBoard(seed))));
