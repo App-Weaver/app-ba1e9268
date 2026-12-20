@@ -36,12 +36,12 @@ export function loadSavedGame(seed: string, mode: GameState["mode"], variant: Ga
   return mutation ? mutation.snapshot as unknown as GameState : null;
 }
 
-export function saveGameProgress(state: GameState) {
+export function saveGameProgress(state: GameState, fromRecovery: boolean) {
   if (state.seed.startsWith("test-")) return;
   if (state.mode === "daily" && state.status === "playing" && state.history.length === 0 &&
       state.slidesUsed === 0 && state.stampedWords.length === 0 && state.nudgesUsed === 0 &&
       !loadSavedGame(state.seed, state.mode, state.variant)) return;
-  browserProgress()?.enqueue(activeProgressScope(), { type: "checkpoint", baseRevision: 0, snapshot: state });
+  browserProgress()?.enqueue(activeProgressScope(), { type: "checkpoint", baseRevision: 0, snapshot: state }, fromRecovery);
   if (state.mode === "practice") saveProgressField({ scope: "practice", key: state.variant, value: state.seed });
 }
 

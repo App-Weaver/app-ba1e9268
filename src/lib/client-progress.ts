@@ -93,13 +93,14 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
       return null;
     }
   }
-  function enqueue(scope: string, input: unknown) {
+  function enqueue(scope: string, input: unknown, fromRecovery = false) {
     const mutation = parseProgressMutation(input);
     if (!mutation) return false;
     const profile = read(scope);
     const key = mutationKey(mutation);
     const existing = profile.pending[key]?.mutation ?? profile.items[key]?.mutation;
-    const next = atRevision(mutation, existing && "baseRevision" in existing && profile.pending[key]
+    const next = atRevision(mutation, mutation.type === "checkpoint" && fromRecovery ? 0
+      : existing && "baseRevision" in existing && profile.pending[key]
       ? existing.baseRevision : profile.items[key]?.revision ?? 0);
     if (existing && (existing.type === "completion" || serialize(atRevision(existing, 0)) === serialize(atRevision(next, 0)))) return false;
     profile.pending[key] = { mutation: next };

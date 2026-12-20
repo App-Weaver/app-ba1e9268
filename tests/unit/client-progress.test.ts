@@ -150,6 +150,31 @@ describe("offline progress client", () => {
     expect(store.read(account).pending).toEqual({});
   });
 
+  it("keeps later edits to a recovery stale against the newer unfinished canonical board", async () => {
+    const store = createProgressStore(new MemoryStorage());
+    const snapshot = createGameState(generateBoard("2026-12-21"));
+    const canonical = { ...snapshot, slidesUsed: 2 };
+    const edits = [3, 4].map((slidesUsed) => ({ ...snapshot, slidesUsed }));
+    const request = vi.fn<typeof fetch>(async (input, init) => {
+      const item = { value: canonical, revision: 2 };
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        return Response.json(body.baseRevision === item.revision
+          ? { outcome: "saved", item: { value: body.snapshot, revision: 3 } }
+          : { outcome: "recovered", item });
+      }
+      if (String(input).includes("checkpoints")) return Response.json({ owner: account, items: [item], nextCursor: null });
+      return blank();
+    });
+    await store.sync(account, request);
+    for (const edit of edits) {
+      expect(store.enqueue(account, { type: "checkpoint", baseRevision: 0, snapshot: edit }, true)).toBe(true);
+      await store.sync(account, request, undefined, false);
+      expect(store.values(account)[0]).toMatchObject({ snapshot: canonical });
+    }
+    expect(Object.values(store.read(account).recoveries)).toMatchObject(edits.map((edit) => ({ snapshot: edit })));
+  });
+
   it("claims guest data only once, never sends it to a different owner, and retires legacy keys only after acknowledgement", async () => {
     const disk = new MemoryStorage();
     const key = "letterpress_lock_muted_v1";

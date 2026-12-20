@@ -54,16 +54,16 @@ test("keeps editing a recovery when autosave returns a finished canonical board"
   for (const slides of [2, 1]) {
     await page.getByTestId("undo-button").click();
     await expect(page.getByTestId("slides-used")).toHaveText(String(slides));
-    const savedSlides = await page.evaluate(({ storageKey, key }) => {
+    const savedEdit = await page.evaluate(({ storageKey, key }) => {
       const profile = JSON.parse(localStorage.getItem(storageKey)!);
       const pending = profile.pending[key];
       profile.recoveries[`edit-${pending.mutation.snapshot.slidesUsed}`] = pending.mutation;
       delete profile.pending[key];
       localStorage.setItem(storageKey, JSON.stringify(profile));
       window.dispatchEvent(new StorageEvent("storage", { key: storageKey }));
-      return pending.mutation.snapshot.slidesUsed;
+      return { slides: pending.mutation.snapshot.slidesUsed, baseRevision: pending.mutation.baseRevision };
     }, { storageKey, key });
-    expect(savedSlides).toBe(slides);
+    expect(savedEdit).toEqual({ slides, baseRevision: 0 });
     await expect(page.getByTestId("slides-used")).toHaveText(String(slides));
   }
 });
