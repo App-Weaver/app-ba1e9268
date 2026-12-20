@@ -6,6 +6,7 @@ import type { GameProgressMetrics, GameProgressReport } from "@/lib/hub-bridge";
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 6;
 const MAX_DAYS = 60;
+const MAX_REPORTS = MAX_DAYS * 4;
 const TTL_MINUTES = 10;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CODE_RE = /^[A-Z0-9]{6}$/;
@@ -160,13 +161,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, reason: "missing_reports" }, { status: 400 });
   }
 
-  const validReports = body.reports
-    .map(sanitizeReport)
-    .filter((r): r is GameProgressReport => r !== null);
+  const byPuzzle = new Map<string, GameProgressReport>();
+  for (const raw of body.reports) {
+    const report = sanitizeReport(raw);
+    if (!report) continue;
+    const key = `${report.date}:${report.puzzleId ?? ""}`;
+    const previous = byPuzzle.get(key);
+    if (!previous || report.updatedAt > previous.updatedAt) byPuzzle.set(key, report);
+  }
+  const validReports = [...byPuzzle.values()];
   const recentDates = new Set([...new Set(validReports.map((report) => report.date))]
     .sort((a, b) => b.localeCompare(a))
     .slice(0, MAX_DAYS));
-  const reports = validReports.filter((report) => recentDates.has(report.date));
+  const recentReports = validReports.filter((report) => recentDates.has(report.date));
+  const reports = recentReports.length > MAX_REPORTS
+    ? recentReports.sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_REPORTS)
+    : recentReports;
 
   if (reports.length === 0) {
     return NextResponse.json({ ok: false, reason: "empty_reports" }, { status: 400 });

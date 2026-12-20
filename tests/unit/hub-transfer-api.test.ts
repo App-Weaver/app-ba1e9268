@@ -59,6 +59,34 @@ describe("/api/hub-transfer", () => {
     expect(mocks.sql).not.toHaveBeenCalled();
   });
 
+  it("stores only the latest report per sanitized puzzle on the same date", async () => {
+    mocks.getSql.mockReturnValue(mocks.sql);
+    mocks.sql.mockResolvedValue([{ code: "ABC123" }]);
+    const date = dateAt(60);
+    const standard = report(date, "standard");
+    const latest = { ...standard, updatedAt: `${date}T14:00:00.000Z` };
+    const impossible = report(date, "impossible");
+    const legacy = report(date);
+    const response = await post([
+      ...Array.from({ length: 500 }, () => report(date, " standard ")),
+      latest, standard, impossible, legacy, report(date, " "),
+    ]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ count: 3 });
+    expect(mocks.sql.mock.lastCall?.[2]).toBe(JSON.stringify([latest, impossible, legacy]));
+  });
+
+  it("caps stored rows even when one day has hundreds of distinct puzzle IDs", async () => {
+    mocks.getSql.mockReturnValue(mocks.sql);
+    mocks.sql.mockResolvedValue([{ code: "ABC123" }]);
+    const olderReports = Array.from({ length: 300 }, (_, i) => report(dateAt(59), `puzzle-${i}`));
+    const newest = report(dateAt(60), "standard");
+    const response = await post([...olderReports, newest]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ count: 240 });
+    expect(mocks.sql.mock.lastCall?.[2]).toBe(JSON.stringify([newest, ...olderReports.slice(0, 239)]));
+  });
+
   it("reports database errors when creating a transfer", async () => {
     mocks.getSql.mockReturnValue(mocks.sql);
     mocks.sql.mockRejectedValue(new Error("write failed"));
