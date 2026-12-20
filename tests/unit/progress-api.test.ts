@@ -89,7 +89,11 @@ describe("/api/progress", () => {
     expect(cookieResponse.status).toBe(200);
     expect(await cookieResponse.json()).toMatchObject({ owner: "neon:letterpress-account" });
     expect(cookieResponse.headers.get("cache-control")).toBe("private, no-store");
-    expect((await GET(request(bearer(true)))).status).toBe(200);
+    const linkedResponse = await GET(request(bearer(true)));
+    expect(linkedResponse.status).toBe(200);
+    expect(await linkedResponse.json()).toMatchObject({
+      owner: "neon:letterpress-account", linkedFrom: "firebase:margin-account",
+    });
     expect((await GET(request(bearer(false)))).status).toBe(200);
     expect(mocks.sql).toHaveBeenCalledExactlyOnceWith(
       expect.arrayContaining([expect.stringContaining("AND \"emailVerified\" = TRUE")]),

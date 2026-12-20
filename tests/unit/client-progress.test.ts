@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createGameState, finishProofSheet } from "@/engine/engine";
 import { generateBoard } from "@/engine/generator";
-import { createProgressStore, guestScope } from "@/lib/client-progress";
+import { createProgressStore, guestScope, progressPrefix } from "@/lib/client-progress";
 import { collectLegacyProgress } from "@/lib/progress-migration";
 import { deriveStats } from "@/lib/progress-stats";
 
@@ -52,6 +52,43 @@ describe("offline progress client", () => {
     expect(request).toHaveBeenCalledOnce();
     expect(store.read(account).items).toEqual({});
     expect(store.values(other)).toEqual([]);
+  });
+
+  it("switches a verified Firebase link to Neon without sending old queued saves", async () => {
+    const disk = new MemoryStorage();
+    const scope = "firebase:margin-account";
+    let store = createProgressStore(disk);
+    await store.sync(scope, async () => blank(scope));
+    store.enqueue(scope, field(muted));
+    const oldProfile = store.read(scope);
+    store = createProgressStore(disk);
+
+    const request = vi.fn<typeof fetch>(async () => Response.json({
+      owner: account, linkedFrom: "firebase:different-account", items: [], nextCursor: null,
+    }));
+    await store.sync(scope, request);
+    expect(request).toHaveBeenCalledOnce();
+    expect(store.read(scope)).toEqual(oldProfile);
+
+    request.mockClear().mockImplementation(async (_url, init) => init?.method === "POST"
+      ? Response.json({ outcome: "owner_mismatch", owner: account }, { status: 409 })
+      : Response.json({ owner: account, linkedFrom: scope, items: [], nextCursor: null }));
+    await store.sync(scope, request, undefined, false);
+    const writes = () => request.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(writes()).toHaveLength(1);
+    expect(JSON.parse(String(writes()[0]?.[1]?.body)).expectedOwner).toBe(scope);
+    expect(store.read(scope).owner).toBe(account);
+    expect(store.values(scope)).toEqual([]);
+    expect(JSON.parse(disk.getItem("letterpress_progress_unlinked_v1:" + scope)!)).toEqual(oldProfile);
+
+    store = createProgressStore(disk);
+    store.enqueue(scope, field({ ...muted, value: false }));
+    request.mockImplementation(async (_url, init) => init?.method === "POST"
+      ? Response.json({ outcome: "saved", item: { revision: 1, value: { ...muted, value: false } } })
+      : blank(account));
+    await store.sync(scope, request);
+    expect(JSON.parse(String(writes()[1]?.[1]?.body)).expectedOwner).toBe(account);
+    expect(store.read(scope).pending).toEqual({});
   });
 
   it("retains an oversized practice checkpoint and its pointer without blocking unrelated edits", async () => {
@@ -154,5 +191,38 @@ describe("offline progress client", () => {
     expect(deriveStats(runs, baselines)).toMatchObject({
       totalRuns: 6, bestScore: 400, completedDailySeeds: ["2026-12-20", "2026-12-21"],
     });
+  });
+
+  it("reads unmigrated guest boards and the active practice pointer when storage is full", async () => {
+    const disk = new MemoryStorage();
+    const daily = createGameState(generateBoard("2026-12-21"));
+    const practice = createGameState(generateBoard("practice-save", { variant: "impossible" }), "practice");
+    const dailyKey = `letterpress_lock_run_v1:daily:${daily.seed}`;
+    disk.setItem(dailyKey, JSON.stringify({ ...daily, variant: undefined }));
+    disk.setItem(`letterpress_lock_run_v1:practice:impossible:${practice.seed}`, JSON.stringify(practice));
+    disk.setItem("letterpress_lock_active_practice_v1:impossible", practice.seed);
+    const setItem = disk.setItem.bind(disk);
+    const quota = vi.spyOn(disk, "setItem").mockImplementation((key, value) => {
+      if (key.startsWith(progressPrefix)) throw new DOMException("Storage full", "QuotaExceededError");
+      setItem(key, value);
+    });
+    const store = createProgressStore(disk);
+    const { source, mutations } = collectLegacyProgress(disk, "source");
+    store.importLegacy(source, mutations);
+    expect(store.read(guestScope).pending).toEqual({});
+    expect(store.getCheckpoint(guestScope, daily.seed, "daily", "standard")?.snapshot).toMatchObject({ seed: daily.seed });
+    expect(store.getCheckpoint(guestScope, daily.seed, "daily", "impossible")).toBeUndefined();
+    expect(store.getCheckpoint(guestScope, practice.seed, "practice", "impossible")?.snapshot).toMatchObject({ seed: practice.seed });
+    expect(store.getPracticeSeed(guestScope, "impossible")).toBe(practice.seed);
+    expect(store.getCheckpoint(account, daily.seed, "daily", "standard")).toBeUndefined();
+    expect(store.getPracticeSeed(account, "impossible")).toBeNull();
+    expect(disk.getItem(dailyKey)).not.toBeNull();
+
+    quota.mockRestore();
+    store.importLegacy(source, mutations);
+    await store.sync(account, async () => blank());
+    expect(store.claim(account, account)).toBe(true);
+    expect(store.getCheckpoint(guestScope, daily.seed, "daily", "standard")).toBeUndefined();
+    expect(store.getPracticeSeed(guestScope, "impossible")).toBeNull();
   });
 });

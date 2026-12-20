@@ -1,7 +1,10 @@
+import type { GameState, GameVariant } from "@/engine/types";
 import { parseProgressMutation, type ProgressCollection, type ProgressMutation } from "@/lib/progress";
+import { legacyPracticeKey, readLegacyCheckpoint } from "@/lib/progress-migration";
 
 export const guestScope = "guest";
 export const progressPrefix = "letterpress_progress_v1:";
+const unlinkedPrefix = "letterpress_progress_unlinked_v1:";
 
 type Item = { revision: number; mutation: ProgressMutation };
 type Pending = { mutation: ProgressMutation; imported?: true };
@@ -74,6 +77,22 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
     const { pending, items } = read(scope);
     return (pending[key] ?? items[key])?.mutation;
   }
+  function getCheckpoint(scope: string, seed: string, mode: GameState["mode"], variant: GameVariant) {
+    const mutation = get(scope, JSON.stringify(["checkpoint", mode, variant, seed]));
+    if (mutation?.type === "checkpoint") return mutation;
+    if (scope === guestScope && !read(scope).claim) return readLegacyCheckpoint(storage, seed, mode, variant);
+  }
+  function getPracticeSeed(scope: string, variant: GameVariant) {
+    const mutation = get(scope, JSON.stringify(["field", "practice", variant]));
+    if (mutation?.type === "field" && mutation.field.scope === "practice") return mutation.field.value;
+    if (scope !== guestScope || read(scope).claim) return null;
+    try {
+      const seed = storage.getItem(legacyPracticeKey(variant));
+      return seed && getCheckpoint(scope, seed, "practice", variant) ? seed : null;
+    } catch {
+      return null;
+    }
+  }
   function enqueue(scope: string, input: unknown) {
     const mutation = parseProgressMutation(input);
     if (!mutation) return false;
@@ -137,9 +156,11 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
     write(guestScope, guest);
     return true;
   }
-  function accept(scope: string, owner: string, collection: ProgressCollection, rows: unknown[]) {
-    const profile = read(scope);
-    if (profile.owner && profile.owner !== owner) return false;
+  function accept(scope: string, owner: string, collection: ProgressCollection, rows: unknown[], linkedFrom?: string) {
+    const previous = read(scope);
+    const switching = linkedFrom !== undefined && previous.owner === linkedFrom;
+    if (previous.owner && previous.owner !== owner && !switching) return false;
+    const profile = switching ? empty() : previous;
     let changed = profile.owner !== owner;
     profile.owner = owner;
     for (const row of rows) {
@@ -156,6 +177,13 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
       } else if ((profile.items[key]?.revision ?? 0) < row.revision) {
         profile.items[key] = { revision: row.revision, mutation };
         changed = true;
+      }
+    }
+    if (switching) {
+      try {
+        storage.setItem(unlinkedPrefix + scope, JSON.stringify(previous));
+      } catch {
+        return false;
       }
     }
     return !changed || write(scope, profile);
@@ -186,10 +214,13 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
         if (signal?.aborted || !response.ok) return false;
         const page: unknown = await response.json();
         if (signal?.aborted || !isObject(page) || typeof page.owner !== "string" || !Array.isArray(page.items) ||
-            (page.nextCursor !== null && (typeof page.nextCursor !== "string" || page.nextCursor === cursor)) ||
-            (owner && page.owner !== owner)) return false;
+            (page.nextCursor !== null && (typeof page.nextCursor !== "string" || page.nextCursor === cursor))) return false;
+        const linkedFrom = owner && owner === scope && scope.startsWith("firebase:") &&
+          page.owner.startsWith("neon:") && page.linkedFrom === scope &&
+          collection === "checkpoints" && cursor === "0" ? scope : undefined;
+        if (owner && page.owner !== owner && !linkedFrom) return false;
         owner = page.owner;
-        if (!accept(scope, owner, collection, page.items)) return false;
+        if (!accept(scope, owner, collection, page.items, linkedFrom)) return false;
         cursor = page.nextCursor;
       }
       return true;
@@ -219,7 +250,11 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
       if (response.status === 413) continue;
       if (!response.ok && response.status !== 409) return;
       const result: unknown = await response.json();
-      if (signal?.aborted || !isObject(result) || result.outcome === "owner_mismatch") return;
+      if (signal?.aborted || !isObject(result)) return;
+      if (result.outcome === "owner_mismatch") {
+        if (!pull && owner === scope && scope.startsWith("firebase:")) await sync(scope, request, signal);
+        return;
+      }
       const profile = read(scope);
       if (profile.owner !== owner) return;
       const item = isObject(result.item) ? result.item : undefined;
@@ -259,5 +294,5 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
     if (conflicts) await fetchPage("recoveries");
     confirmLegacy(scope);
   }
-  return { read, get, values, enqueue, importLegacy, canClaim, isClaimPending, claim, sync };
+  return { read, get, getCheckpoint, getPracticeSeed, values, enqueue, importLegacy, canClaim, isClaimPending, claim, sync };
 }

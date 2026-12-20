@@ -8,6 +8,7 @@ import { legacyBaseline } from "@/lib/progress-stats";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 
 const runPrefix = "letterpress_lock_run_v1:";
+export const legacyPracticeKey = (variant: GameVariant) => `letterpress_lock_active_practice_v1:${variant}`;
 const variants = ["standard", "impossible"] as const;
 const oldMetaKey = "letterpress_lock_meta_v1";
 export const preferenceKeys = {
@@ -46,6 +47,21 @@ export function restoreGame(parsed: Partial<GameState>, seed: string, mode: Game
       comboBonusTotal: Number(entry.comboBonusTotal) || 0,
     })),
   };
+}
+
+export function readLegacyCheckpoint(storage: Storage, seed: string, mode: GameState["mode"], variant: GameVariant) {
+  const keys = [`${runPrefix}${mode}:${variant}:${seed}`];
+  if (variant === "standard") keys.push(`${runPrefix}${mode}:${seed}`);
+  for (const key of keys) {
+    try {
+      const snapshot = restoreGame(json(storage.getItem(key)) as Partial<GameState>, seed, mode, variant);
+      if (!snapshot) continue;
+      const mutation = parseProgressMutation({ type: "checkpoint", baseRevision: 0, snapshot });
+      if (mutation?.type === "checkpoint") return mutation;
+    } catch {
+      // Try the older Standard key if the namespaced save could not be read.
+    }
+  }
 }
 
 export function completionSummary(state: GameState): CompletedRunSummary | null {
@@ -93,7 +109,7 @@ export function collectLegacyProgress(storage: Storage, sourceId: string, import
     }
   }
   for (const variant of variants) {
-    const pointerKey = `letterpress_lock_active_practice_v1:${variant}`;
+    const pointerKey = legacyPracticeKey(variant);
     const pointer = read(pointerKey);
     if (pointer && field({ scope: "practice", key: variant, value: pointer })) keep(pointerKey, pointer);
     const key = `letterpress_lock_meta_v2:${variant}`;

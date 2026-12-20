@@ -11,7 +11,7 @@ function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-async function progressOwner(request: Request): Promise<string | NextResponse> {
+async function progressOwner(request: Request): Promise<{ owner: string; linkedFrom?: string } | NextResponse> {
   let session;
   try {
     session = await getServerSession({ strictFirebaseLinkLookup: true });
@@ -21,13 +21,16 @@ async function progressOwner(request: Request): Promise<string | NextResponse> {
   if (!session) return reply({ error: "Unauthorized" }, 401);
   const isFirebase = session.session.id.startsWith("firebase:");
   if (request.headers.has("authorization") && !isFirebase) return reply({ error: "Unauthorized" }, 401);
-  const isLinked = (session.user.linkedUserIds?.length ?? 0) > 1;
-  return `${isFirebase && !isLinked ? "firebase" : "neon"}:${session.user.id}`;
+  const firebaseId = isFirebase ? session.user.linkedUserIds?.[1] : undefined;
+  return {
+    owner: `${isFirebase && !firebaseId ? "firebase" : "neon"}:${session.user.id}`,
+    ...(firebaseId ? { linkedFrom: `firebase:${firebaseId}` } : {}),
+  };
 }
 
 export async function GET(request: Request) {
-  const owner = await progressOwner(request);
-  if (typeof owner !== "string") return owner;
+  const account = await progressOwner(request);
+  if (account instanceof NextResponse) return account;
 
   const params = new URL(request.url).searchParams;
   const collection = collections.find((value) => value === (params.get("collection") ?? "checkpoints"));
@@ -40,15 +43,16 @@ export async function GET(request: Request) {
     const sql = getSql();
     if (!sql) return reply({ error: "Progress database not configured." }, 503);
     await ensureProgressSchema(sql);
-    return reply({ ...await readProgress(sql, owner, collection, cursor), owner });
+    return reply({ ...await readProgress(sql, account.owner, collection, cursor), ...account });
   } catch {
     return reply({ error: "Could not load progress." }, 500);
   }
 }
 
 export async function POST(request: Request) {
-  const owner = await progressOwner(request);
-  if (typeof owner !== "string") return owner;
+  const account = await progressOwner(request);
+  if (account instanceof NextResponse) return account;
+  const { owner } = account;
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return reply({ error: "Expected application/json." }, 415);
   }

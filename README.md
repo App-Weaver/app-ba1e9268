@@ -20,13 +20,15 @@ Neon schema setup pattern. `DATABASE_URL` must use a role that can create them.
 `/api/progress` accepts a Neon Auth session cookie or a Firebase ID token in
 `Authorization: Bearer ...`. The existing verified-email link lets both sign-in
 methods reach the same Neon account. An unlinked Firebase identity has its own
-save scope; this API does not migrate earlier saves when a link is later made.
+save scope. After linking, the hub uses the Neon save scope and retains the old
+local profile separately; earlier saves and queued writes are not migrated.
 The server always derives the owner from the session. Responses are private and
 not cacheable.
 
 - `GET /api/progress?collection=checkpoints&cursor=<nextCursor>`: reads one page
   of `{ owner, items: [{ revision, value }], nextCursor }`. The opaque `owner`
-  identifies the canonical resolved save scope. Omit the cursor for the
+  identifies the canonical resolved save scope. For a linked Firebase session,
+  `linkedFrom` identifies the previous Firebase scope. Omit the cursor for the
   first page and stop at `null`. Collections are `checkpoints` (the default),
   `recoveries`, `completions`, and `fields`.
 - `POST /api/progress` accepts one JSON mutation (up to 1 MiB). Include the

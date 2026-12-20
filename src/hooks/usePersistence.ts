@@ -27,13 +27,13 @@ export function savePlayerName(name: string) {
 }
 
 export function loadActivePracticeSeed(variant: GameVariant) {
-  return readProgressField("practice", variant) ?? null;
+  return browserProgress()?.getPracticeSeed(activeProgressScope(), variant) ?? null;
 }
 
 export function loadSavedGame(seed: string, mode: GameState["mode"], variant: GameVariant = "standard"): GameState | null {
   if (seed.startsWith("test-")) return null;
-  const mutation = browserProgress()?.get(activeProgressScope(), JSON.stringify(["checkpoint", mode, variant, seed]));
-  return mutation?.type === "checkpoint" ? mutation.snapshot as unknown as GameState : null;
+  const mutation = browserProgress()?.getCheckpoint(activeProgressScope(), seed, mode, variant);
+  return mutation ? mutation.snapshot as unknown as GameState : null;
 }
 
 export function saveGameProgress(state: GameState) {
