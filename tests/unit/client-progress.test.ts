@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGameState, finishProofSheet } from "@/engine/engine";
+import { createGameState, finishProofSheet, recordNudgeUsed } from "@/engine/engine";
 import { generateBoard } from "@/engine/generator";
 import { createProgressStore, guestScope, progressPrefix } from "@/lib/client-progress";
-import { collectHubDailyProgress, readRecoveredDailyRuns, type GameProgressReport } from "@/lib/hub-progress";
+import { buildRunProgressReport, collectHubDailyProgress, readRecoveredDailyRuns, type GameProgressReport } from "@/lib/hub-progress";
 import { completionSummary } from "@/lib/progress-migration";
 import { collectLegacyProgress } from "@/lib/progress-migration";
 import { deriveStats } from "@/lib/progress-stats";
@@ -24,6 +24,17 @@ const field = (value: unknown) => ({ type: "field", baseRevision: 0, field: valu
 const blank = (owner = account) => Response.json({ owner, items: [], nextCursor: null });
 
 describe("offline progress client", () => {
+  it("recovers a negative-score Proof Sheet even when the hub only preserves its score in the note", () => {
+    const seed = "2026-12-18";
+    const state = finishProofSheet(recordNudgeUsed(createGameState(generateBoard(seed))));
+    expect(state.score).toBeLessThan(0);
+    const report = buildRunProgressReport(state, 0)!;
+    const expected = { seed, status: "proof_sheet", score: state.score, lockedTiles: 0 };
+    expect(readRecoveredDailyRuns(collectHubDailyProgress([report]))).toEqual([expect.objectContaining(expected)]);
+    expect(readRecoveredDailyRuns(collectHubDailyProgress([{ ...report, metrics: { moves: 0 } }])))
+      .toEqual([expect.objectContaining(expected)]);
+  });
+
   it("recovers solved Margin days, persists and syncs them once, and prefers detailed runs when available", async () => {
     const disk = new MemoryStorage();
     const store = createProgressStore(disk);

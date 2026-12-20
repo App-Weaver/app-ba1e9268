@@ -105,7 +105,7 @@ function parseField(value: unknown): ProgressField | null {
     if (typeof updatedAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(updatedAt) ||
         !Number.isFinite(Date.parse(updatedAt)) ||
         (status !== undefined && status !== "full_press" && status !== "proof_sheet") ||
-        (score !== undefined && !integer(score)) ||
+        (score !== undefined && !integer(score, -2_147_483_648)) ||
         (lockedTiles !== undefined && !integer(lockedTiles, 0, BOARD_SIZE ** 2))) return null;
     return { scope, key, value: { updatedAt, ...(status !== undefined && { status }),
       ...(score !== undefined && { score }), ...(lockedTiles !== undefined && { lockedTiles }) } };

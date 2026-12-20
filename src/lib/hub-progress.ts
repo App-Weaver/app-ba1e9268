@@ -41,7 +41,7 @@ export function collectHubDailyProgress(reports: GameProgressReport[]): Progress
       type: "field", baseRevision: 0,
       field: { scope: "hubDaily", key: report.date, value: {
         updatedAt: report.updatedAt, status,
-        score: report.metrics?.score ?? (status && scoreText && /^\d+$/.test(scoreText) ? Number(scoreText) : undefined),
+        score: report.metrics?.score ?? (status && scoreText && /^-?\d+$/.test(scoreText) ? Number(scoreText) : undefined),
         lockedTiles: report.metrics?.moves,
       } },
     });
@@ -77,7 +77,7 @@ function getCutoffDateStr(days: number, referenceDate: Date): string {
 
 function formatRunSummaryNote(status: string, score: number): string {
   const label = status === "full_press" ? "Full Press" : "Proof Sheet";
-  return score > 0 ? `${label} · ${score}` : label;
+  return score !== 0 ? `${label} · ${score}` : label;
 }
 
 export function buildDailyReportsFromRuns(
