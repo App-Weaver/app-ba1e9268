@@ -156,7 +156,10 @@ export function StatsView({
   }
 
   const stats = allStats[selectedVariant];
-  const recentRuns = [...stats.recentRuns, ...recoveredRuns]
+  const recentRuns = [
+    ...stats.recentRuns,
+    ...recoveredRuns.filter((run) => run.variant === undefined || run.variant === selectedVariant),
+  ]
     .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
     .slice(0, 12);
 
@@ -367,7 +370,9 @@ export function StatsView({
                           {badge.label}
                         </span>
                       ) : (
-                        <span className="text-[10px] text-[#6d5f52]">The Margin · Difficulty not recorded</span>
+                        <span className="text-[10px] text-[#6d5f52]">
+                          The Margin{run.variant === undefined ? " · Difficulty not recorded" : ""}
+                        </span>
                       )}
                     </div>
                     <p className="mt-0.5 text-[11px] text-[#6d5f52]">

@@ -62,12 +62,15 @@ not cacheable.
     unmatched counters, best score, completed daily seeds and daily medals.
     They are saved and read back through `fields` independently of completions.
   - The Margin's recovered daily solves use a field with scope `hubDaily` and
-    the puzzle date as the key. These summaries appear in the calendar and
-    Recent Runs until a detailed run for the same day is available. They do
-    not reconstruct boards, difficulty, golf medals, or slides.
+    a date-and-variant key. These summaries appear in the matching calendar
+    and Recent Runs until a detailed run for that puzzle is available.
+    Legacy date-only summaries have unknown difficulty and are hidden when
+    either variant has a detailed run. Recovery does not reconstruct boards,
+    golf medals, or slides.
 
-The existing `/api/runs` and `/api/hub-summary` behavior is unchanged. Progress
-writes do not post public leaderboard scores or replace those endpoints.
+`/api/hub-summary` uses durable progress completions and falls back to
+`press_runs` when a puzzle has no durable completion. Progress writes do not
+post public leaderboard scores or replace `/api/runs`.
 
 On web and in the hub, Letterpress reads its local save first and syncs on
 launch, sign-in, resume and reconnect. Unsynced edits stay with their original

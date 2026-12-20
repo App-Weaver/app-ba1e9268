@@ -144,7 +144,7 @@ export function LetterpressGame({
   const fromRecoveryRef = useRef(false);
   const hubBridgeRef = useRef<HubBridge | null>(null);
   const notifiedBreakPointsRef = useRef<Set<string>>(new Set());
-  const reportedInProgressSeedsRef = useRef<Set<string>>(new Set());
+  const reportedInProgressKeysRef = useRef<Set<string>>(new Set());
   const reportedInitialMetaRef = useRef(false);
 
   useEffect(() => {
@@ -302,18 +302,19 @@ export function LetterpressGame({
     processedRef.current = state;
     if (restoredRef.current === state) return;
     saveCurrentBoard();
+    const dailyPuzzleKey = `${state.seed}:${state.variant}`;
     if (
       state.mode === "daily" &&
       state.status === "playing" &&
       (state.slidesUsed > 0 || state.stampedWords.length > 0) &&
       /^\d{4}-\d{2}-\d{2}$/.test(state.seed) &&
-      !reportedInProgressSeedsRef.current.has(state.seed) &&
-      !modeStats.standard.completedDailySeeds.includes(state.seed) &&
-      !modeStats.impossible.completedDailySeeds.includes(state.seed)
+      !reportedInProgressKeysRef.current.has(dailyPuzzleKey) &&
+      !modeStats[state.variant].completedDailySeeds.includes(state.seed)
     ) {
-      reportedInProgressSeedsRef.current.add(state.seed);
+      reportedInProgressKeysRef.current.add(dailyPuzzleKey);
       void hubBridgeRef.current?.reportProgress({
         date: state.seed,
+        puzzleId: state.variant,
         status: "in-progress",
         summaryNote: "In progress",
         updatedAt: new Date().toISOString(),
@@ -331,7 +332,7 @@ export function LetterpressGame({
         void hubBridgeRef.current?.notifyBreakPoint("round_complete").catch(() => {});
       }
     }
-  }, [state, saveCurrentBoard, recordCompletedRun, modeStats.standard.completedDailySeeds, modeStats.impossible.completedDailySeeds]);
+  }, [state, saveCurrentBoard, recordCompletedRun, modeStats]);
 
   useEffect(() => {
     if (!hasHydratedRef.current) return;
@@ -1610,7 +1611,9 @@ export function LetterpressGame({
         <DailyArchiveModal
           activeSeed={state.seed}
           completedDailySeeds={activeMetaStats.completedDailySeeds}
-          recoveredDailySeeds={readLocalRecoveredRuns().map((run) => run.seed)}
+          recoveredDailySeeds={readLocalRecoveredRuns()
+            .filter((run) => run.variant === undefined || run.variant === state.variant)
+            .map((run) => run.seed)}
           dailyMedals={activeMetaStats.dailyMedals}
           onSelectDate={(dateSeed) => loadDailyByDate(dateSeed, state.variant)}
           onClose={() => setShowArchive(false)}
