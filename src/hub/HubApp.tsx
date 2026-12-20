@@ -6,6 +6,7 @@ import { LetterpressGame } from "@/components/LetterpressGame";
 import { SettingsView } from "@/components/SettingsView";
 import { StatsView, type CloudLedgerRun } from "@/components/StatsView";
 import { ThemeInit } from "@/components/theme-init";
+import { ProgressSync } from "@/components/ProgressSync";
 import {
   createHubBridge,
   hasHubApiBackend,
@@ -79,20 +80,20 @@ export function HubApp() {
   const [hubSession, setHubSession] = useState<HubAuthSession | null>(null);
   const embedded = useMemo(() => isEmbeddedInHub(), []);
   const [authResolved, setAuthResolved] = useState(!embedded);
-  const [cloudRuns, setCloudRuns] = useState<CloudLedgerRun[]>([]);
+  const [cloudLedger, setCloudLedger] = useState<{ userId: string; runs: CloudLedgerRun[] } | null>(null);
   const [dbConfigured, setDbConfigured] = useState(false);
   const bridgeRef = useRef<ReturnType<typeof createHubBridge> | null>(null);
 
   useEffect(() => {
     let active = true;
+    let pushedAuth = false;
     const bridge = createHubBridge({
       onAuthChange(session) {
         if (!active) return;
+        pushedAuth = true;
         setHubAuthToken(session?.accessToken ?? null);
         setHubSession(session);
-        if (!session) {
-          setCloudRuns([]);
-        }
+        setAuthResolved(true);
       },
     });
     bridgeRef.current = bridge;
@@ -101,8 +102,10 @@ export function HubApp() {
       .getAuthSession()
       .then((session) => {
         if (!active) return;
-        setHubAuthToken(session?.accessToken ?? null);
-        setHubSession(session);
+        if (!pushedAuth) {
+          setHubAuthToken(session?.accessToken ?? null);
+          setHubSession(session);
+        }
       })
       .finally(() => {
         if (active) setAuthResolved(true);
@@ -127,7 +130,7 @@ export function HubApp() {
       })
       .then((data) => {
         if (!active || !data) return;
-        setCloudRuns(Array.isArray(data.runs) ? data.runs : []);
+        setCloudLedger({ userId: hubSession.user.id, runs: Array.isArray(data.runs) ? data.runs : [] });
         setDbConfigured(Boolean(data.dbConfigured));
       })
       .catch(() => {});
@@ -155,12 +158,13 @@ export function HubApp() {
 
   return (
     <HubNavigationProvider value={navigate}>
+      <ProgressSync identity={hubSession ? `firebase:${hubSession.user.id}` : null} token={hubSession?.accessToken}>
       <ThemeInit />
       {route.pathname === "/stats" ? (
         <StatsView
           isSignedIn={Boolean(hubUser)}
           user={hubUser}
-          cloudRuns={cloudRuns}
+          cloudRuns={cloudLedger?.userId === hubSession?.user.id ? cloudLedger?.runs : []}
           dbConfigured={dbConfigured || hasHubApiBackend()}
         />
       ) : route.pathname === "/settings" ? (
@@ -201,6 +205,7 @@ export function HubApp() {
           user={hubUser}
         />
       )}
+      </ProgressSync>
     </HubNavigationProvider>
   );
 }

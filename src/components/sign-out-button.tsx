@@ -1,12 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
 import { createHubBridge, isEmbeddedInHub } from "@/lib/hub-bridge";
 
 export function SignOutButton({ className }: { className?: string }) {
-  const router = useRouter();
   const [pending, setPending] = useState(false);
   const embedded = useMemo(() => isEmbeddedInHub(), []);
 
@@ -21,9 +19,7 @@ export function SignOutButton({ className }: { className?: string }) {
     try {
       await authClient.signOut();
     } finally {
-      router.push("/");
-      router.refresh();
-      setPending(false);
+      window.location.assign(new URL("/", window.location.origin));
     }
   }
 

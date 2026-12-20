@@ -16,6 +16,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { computeGolfMedal } from "@/engine/engine";
+import { useProgressVersion } from "./ProgressSync";
 import type { GameVariant } from "@/engine/types";
 import {
   loadSavedPlayerName,
@@ -76,19 +77,23 @@ export function StatsView({
   const [postingRunId, setPostingRunId] = useState<number | null>(null);
   const [postedRunIds, setPostedRunIds] = useState<Record<number, string>>({});
   const [postErrorByRunId, setPostErrorByRunId] = useState<Record<number, string>>({});
+  const progressVersion = useProgressVersion();
+  const savedPlayerName = loadSavedPlayerName();
 
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
       setAllStats(readAllModeMeta());
-      const saved = loadSavedPlayerName();
-      setLedgerPlayerName(saved || user?.name?.trim() || "");
     });
     return () => {
       active = false;
     };
-  }, [user?.name]);
+  }, [progressVersion]);
+
+  useEffect(() => {
+    queueMicrotask(() => setLedgerPlayerName(savedPlayerName || user?.name?.trim() || ""));
+  }, [savedPlayerName, user?.name]);
 
   async function handlePostLedgerRun(run: CloudLedgerRun) {
     const name = ledgerPlayerName.trim().slice(0, 24);

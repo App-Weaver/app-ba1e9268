@@ -60,6 +60,15 @@ not cacheable.
 The existing `/api/runs` and `/api/hub-summary` behavior is unchanged. Progress
 writes do not post public leaderboard scores or replace those endpoints.
 
+On web and in the hub, Letterpress reads its local save first and syncs on
+launch, sign-in, resume and reconnect. Unsynced edits stay with their original
+account even if sign-in changes. Guest progress is only transferred after
+choosing **Import guest progress**; the device's original guest save can be
+claimed once. Legacy keys remain until the claimed progress is acknowledged.
+When multiple devices have unmatched legacy lifetime totals, each counter uses
+the largest baseline rather than summing potentially overlapping history.
+Conflicting unfinished boards are available under **Recoverable boards**.
+
 The progress storage tests run with `npm run test:unit` when
 `LETTERPRESS_TEST_DATABASE_URL` points at a dedicated test Neon database.
 They create the progress schema and write and clean up test owners; never point

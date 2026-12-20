@@ -4,6 +4,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { PwaRegister } from "@/components/pwa-register";
 import { ThemeInit } from "@/components/theme-init";
 import { UpdateNotice } from "@/components/update-notice";
+import { ProgressSync } from "@/components/ProgressSync";
+import { getServerSession } from "@/lib/auth/server";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -40,15 +42,19 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const session = await getServerSession();
+  const identity = session ? `neon:${session.user.id}` : null;
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col overscroll-none bg-background text-foreground">
-        <ThemeInit />
-        {children}
+        <ProgressSync identity={identity}>
+          <ThemeInit />
+          {children}
+        </ProgressSync>
         <PwaRegister />
         <UpdateNotice />
         <Analytics />
