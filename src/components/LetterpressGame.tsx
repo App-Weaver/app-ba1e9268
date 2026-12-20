@@ -160,6 +160,9 @@ export function LetterpressGame({
     Boolean(user),
   );
   const activeMetaStats = modeStats[state.variant];
+  const saveCurrentBoard = useCallback(() => {
+    if (restoredRef.current !== state) saveGameProgress(state);
+  }, [state]);
   const progressVersion = useProgressVersion();
   const recoveries = useMemo(() => {
     void progressVersion;
@@ -295,7 +298,7 @@ export function LetterpressGame({
     if (!hasHydratedRef.current || processedRef.current === state) return;
     processedRef.current = state;
     if (restoredRef.current === state) return;
-    saveGameProgress(state);
+    saveCurrentBoard();
     if (
       state.mode === "daily" &&
       state.status === "playing" &&
@@ -325,7 +328,7 @@ export function LetterpressGame({
         void hubBridgeRef.current?.notifyBreakPoint("round_complete").catch(() => {});
       }
     }
-  }, [state, recordCompletedRun, modeStats.standard.completedDailySeeds, modeStats.impossible.completedDailySeeds]);
+  }, [state, saveCurrentBoard, recordCompletedRun, modeStats.standard.completedDailySeeds, modeStats.impossible.completedDailySeeds]);
 
   useEffect(() => {
     if (!hasHydratedRef.current) return;
@@ -675,7 +678,7 @@ export function LetterpressGame({
   const startPracticeBoard = useCallback(
     (targetVariant?: GameVariant, forceNew = false) => {
       const nextVariant = targetVariant ?? state.variant;
-      saveGameProgress(state);
+      saveCurrentBoard();
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -705,7 +708,7 @@ export function LetterpressGame({
       const stamp = `${getLocalDateSeed()}-${nextVariant[0]}${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
       setState(buildInitialGame(stamp, "practice", nextVariant));
     },
-    [state],
+    [saveCurrentBoard, state],
   );
 
   const REPLAY_PRE_SLIDE_MS = 750;
@@ -840,7 +843,7 @@ export function LetterpressGame({
   const loadDailyByDate = useCallback(
     (dateSeed: string, variantOverride?: GameVariant) => {
       const nextVariant = variantOverride ?? state.variant;
-      saveGameProgress(state);
+      saveCurrentBoard();
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -856,13 +859,13 @@ export function LetterpressGame({
       restoredRef.current = next;
       setState(next);
     },
-    [clearReplayAnimation, state],
+    [clearReplayAnimation, saveCurrentBoard, state],
   );
 
   const handleSwitchVariant = useCallback(
     (targetVariant: GameVariant) => {
       if (targetVariant === state.variant) return;
-      saveGameProgress(state);
+      saveCurrentBoard();
       setSelectedCoords([]);
       setNudgeHint(null);
       setNudgeMessage(null);
@@ -899,7 +902,7 @@ export function LetterpressGame({
       const stamp = `${getLocalDateSeed()}-${targetVariant[0]}${Date.now().toString(36).slice(-4)}${practiceCounterRef.current++}`;
       setState(buildInitialGame(stamp, "practice", targetVariant));
     },
-    [clearReplayAnimation, state],
+    [clearReplayAnimation, saveCurrentBoard, state],
   );
 
   const handleSwitchMode = useCallback(
@@ -1017,7 +1020,7 @@ export function LetterpressGame({
             {recoveries.map((saved, index) => (
               <li key={index}>
                 <button type="button" className="block px-2 py-1 underline" onClick={() => {
-                  saveGameProgress(state);
+                  saveCurrentBoard();
                   clearReplayAnimation();
                   setReplayActive(false);
                   setShowProofSheet(false);
