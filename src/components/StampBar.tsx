@@ -133,7 +133,7 @@ export function StampBar({
             <button
               type="button"
               onClick={onOpenProofSheet}
-              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#231e1a] px-4 text-sm font-bold text-[#f4ede2] shadow-sm transition hover:bg-[#352e28] active:scale-[0.98]"
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#231e1a] px-4 text-sm font-bold text-[#f4ede2] shadow-sm transition hover:bg-[#352e28] active:scale-[0.98] 2xl:min-h-[52px] 2xl:text-base 3xl:min-h-[58px] 3xl:text-lg"
             >
               <Printer className="h-4 w-4 text-[#d49a3a]" />
               View Proof Sheet
@@ -141,7 +141,7 @@ export function StampBar({
             <button
               type="button"
               onClick={onNewPractice}
-              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98]"
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#9e3b24] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#87311d] active:scale-[0.98] 2xl:min-h-[52px] 2xl:text-base 3xl:min-h-[58px] 3xl:text-lg"
             >
               <RefreshCw className="h-4 w-4" />
               New Puzzle
@@ -154,7 +154,7 @@ export function StampBar({
               data-testid="stamp-word-button"
               onClick={onStamp}
               disabled={!selectedWord}
-              className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-1.5 text-sm font-bold shadow-sm transition active:scale-[0.98] ${
+              className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-1.5 text-sm font-bold shadow-sm transition active:scale-[0.98] 2xl:min-h-[54px] 2xl:text-base 3xl:min-h-[60px] 3xl:text-lg ${
                 selectedWord
                   ? "bg-[#9e3b24] text-white hover:bg-[#87311d]"
                   : "border border-[#d6c9b8] bg-[#ebe2d5] text-[#7c6d5f]"
@@ -234,15 +234,15 @@ export function StampBar({
       </div>
 
       {/* Bottom one-thumb action controls (>= 44px height) */}
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5 2xl:gap-2">
         <button
           type="button"
           data-testid="undo-button"
           onClick={onUndo}
           disabled={!canUndo || isComplete}
-          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40 2xl:min-h-[48px] 2xl:text-sm 3xl:min-h-[54px] 3xl:text-base"
         >
-          <Undo2 className="h-3.5 w-3.5" />
+          <Undo2 className="h-3.5 w-3.5 2xl:h-4 2xl:w-4" />
           <span>Undo</span>
         </button>
 
@@ -250,9 +250,9 @@ export function StampBar({
           type="button"
           data-testid="scoring-button"
           onClick={onOpenScoring}
-          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95"
+          className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 2xl:min-h-[48px] 2xl:text-sm 3xl:min-h-[54px] 3xl:text-base"
         >
-          <Calculator className="h-3.5 w-3.5 text-[#b87b22]" />
+          <Calculator className="h-3.5 w-3.5 text-[#b87b22] 2xl:h-4 2xl:w-4" />
           <span>Scoring</span>
         </button>
 
@@ -262,9 +262,9 @@ export function StampBar({
             data-testid="finish-proof-sheet"
             onClick={() => setConfirmingFinish((prev) => !prev)}
             disabled={isComplete}
-            className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+            className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40 2xl:min-h-[48px] 2xl:text-sm 3xl:min-h-[54px] 3xl:text-base"
           >
-            <Flag className="h-3.5 w-3.5 text-[#9e3b24]" />
+            <Flag className="h-3.5 w-3.5 text-[#9e3b24] 2xl:h-4 2xl:w-4" />
             <span>Finish</span>
           </button>
         ) : (
@@ -274,9 +274,9 @@ export function StampBar({
             onClick={onNudge}
             disabled={isComplete}
             title="Get a nudge (-50 pts)"
-            className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40"
+            className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#d6c9b8] bg-[#faf5ec] px-2 text-xs font-semibold text-[#231e1a] transition hover:bg-[#efe6d8] active:scale-95 disabled:opacity-40 2xl:min-h-[48px] 2xl:text-sm 3xl:min-h-[54px] 3xl:text-base"
           >
-            <Lightbulb className="h-3.5 w-3.5 text-[#b87b22]" />
+            <Lightbulb className="h-3.5 w-3.5 text-[#b87b22] 2xl:h-4 2xl:w-4" />
             <span>Nudge</span>
           </button>
         )}

@@ -68,6 +68,37 @@ test.describe("Letterpress Lock PWA & Desktop View", () => {
     await expect(page.getByTestId("tile-4-0")).toHaveAttribute("data-locked", "true");
   });
 
+  test("scales proportionally and centers cleanly on 4K displays (3840x2160)", async ({ page }) => {
+    await page.setViewportSize({ width: 3840, height: 2160 });
+    await page.goto("/?seed=test-near-finish");
+
+    const boardBox = await page.getByTestId("letterpress-board").boundingBox();
+    const stampBox = await page.getByTestId("stamp-word-button").boundingBox();
+    const sideBox = await page.getByTestId("desktop-side-panel").boundingBox();
+    expect(boardBox).not.toBeNull();
+    expect(stampBox).not.toBeNull();
+    expect(sideBox).not.toBeNull();
+
+    // Board scales up generously on 4K instead of staying capped at 450px
+    expect(boardBox!.width).toBeGreaterThanOrEqual(720);
+    expect(Math.abs(boardBox!.width - boardBox!.height)).toBeLessThanOrEqual(2);
+
+    // Stamp button sits comfortably near the board without a giant vertical void
+    const boardToStampGap = stampBox!.y - (boardBox!.y + boardBox!.height);
+    expect(boardToStampGap).toBeGreaterThanOrEqual(0);
+    expect(boardToStampGap).toBeLessThanOrEqual(220);
+
+    // Side panel is bounded vertically and sits cleanly to the right of the board
+    expect(sideBox!.x).toBeGreaterThan(boardBox!.x + boardBox!.width);
+    expect(sideBox!.height).toBeLessThanOrEqual(1360);
+
+    // Leaderboard page also widens cleanly on 4K displays
+    await page.goto("/leaderboard");
+    const mainBox = await page.locator("main").boundingBox();
+    expect(mainBox).not.toBeNull();
+    expect(mainBox!.width).toBeGreaterThanOrEqual(960);
+  });
+
   test("removes header install button, adds Settings with themes, combines Stats & Ledger, and prompts install after 5 solved puzzles", async ({
     page,
   }) => {

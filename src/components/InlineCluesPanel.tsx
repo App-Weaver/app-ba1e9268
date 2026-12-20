@@ -126,10 +126,10 @@ export function InlineCluesPanel({
       ) : (
         <>
           {/* Compact Header & Direction Tabs */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#e8dece] px-2.5 py-1 lg:px-4 lg:py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#e8dece] px-2.5 py-1 lg:px-4 lg:py-2.5 2xl:px-5 2xl:py-3 3xl:px-6 3xl:py-3.5">
         <div className="flex items-center gap-1.5">
-          <BookText className="h-3.5 w-3.5 text-[#9e3b24] lg:h-4 lg:w-4" />
-          <span className="text-[11px] font-bold tracking-wider text-[#231e1a] uppercase lg:text-xs">
+          <BookText className="h-3.5 w-3.5 text-[#9e3b24] lg:h-4 lg:w-4 2xl:h-4.5 2xl:w-4.5" />
+          <span className="text-[11px] font-bold tracking-wider text-[#231e1a] uppercase lg:text-xs 2xl:text-sm">
             Definitions
           </span>
         </div>
@@ -178,7 +178,7 @@ export function InlineCluesPanel({
       </div>
 
       {/* Scrollable Definitions List */}
-      <ul className="min-h-0 flex-1 divide-y divide-[#ede4d6] overflow-y-auto overscroll-contain px-2.5 pt-1 pb-2 lg:px-4 lg:py-2">
+      <ul className="min-h-0 flex-1 divide-y divide-[#ede4d6] overflow-y-auto overscroll-contain px-2.5 pt-1 pb-2 lg:px-4 lg:py-2 2xl:px-5 2xl:py-2.5 3xl:px-6 3xl:py-3">
         {visibleClues.map((clue) => {
           const key = `${clue.direction}-${clue.index}`;
           const isUnlocked = unlockedClueKeys.has(key);
@@ -189,12 +189,12 @@ export function InlineCluesPanel({
             <li
               key={key}
               data-testid={`inline-clue-${key}`}
-              className="flex items-center justify-between gap-2 py-1.5 text-xs lg:py-2"
+              className="flex items-center justify-between gap-2 py-1.5 text-xs lg:py-2 2xl:py-2.5 3xl:py-3"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-snug lg:gap-x-2">
                   <span
-                    className={`shrink-0 rounded px-1 py-0.2 font-mono text-[10px] font-bold lg:px-1.5 lg:text-[11px] ${
+                    className={`shrink-0 rounded px-1 py-0.2 font-mono text-[10px] font-bold lg:px-1.5 lg:text-[11px] 2xl:text-xs 3xl:text-sm ${
                       isAcross
                         ? "bg-[#9e3b24]/12 text-[#9e3b24]"
                         : "bg-[#b87b22]/15 text-[#7d5111]"
@@ -203,7 +203,7 @@ export function InlineCluesPanel({
                     {clue.index}
                     {isAcross ? "A" : "D"}
                   </span>
-                  <span className="shrink-0 font-mono text-[10px] font-bold tracking-widest text-[#5e5145] lg:text-xs">
+                  <span className="shrink-0 font-mono text-[10px] font-bold tracking-widest text-[#5e5145] lg:text-xs 2xl:text-sm 3xl:text-base">
                     {showWord ? clue.word : formatProgressMask(clue)}
                   </span>
                   {isUnlocked && !isComplete && (
@@ -211,7 +211,7 @@ export function InlineCluesPanel({
                       0 pts
                     </span>
                   )}
-                  <span className="text-[11px] text-[#3a3027] lg:text-[13px]">{clue.definition}</span>
+                  <span className="text-[11px] text-[#3a3027] lg:text-[13px] 2xl:text-sm 3xl:text-base">{clue.definition}</span>
                 </div>
               </div>
 

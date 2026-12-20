@@ -959,7 +959,7 @@ export function LetterpressGame({
   return (
     <main
       style={viewportHeight !== null ? { height: `${viewportHeight}px` } : undefined}
-      className="fixed inset-x-0 top-0 bottom-0 mx-auto flex w-full max-w-md flex-col gap-[6px] overflow-hidden overscroll-none px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:max-w-5xl lg:gap-4 lg:px-8 lg:py-5"
+      className="fixed inset-x-0 top-0 bottom-0 mx-auto flex w-full max-w-md flex-col gap-[6px] overflow-hidden overscroll-none px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:max-w-5xl lg:justify-center lg:gap-4 lg:px-8 lg:py-5 xl:max-w-6xl 2xl:max-w-[1440px] 2xl:gap-6 2xl:px-12 2xl:py-8 3xl:max-w-[1840px] 3xl:gap-8 3xl:px-16 3xl:py-12"
     >
       <Header
         muted={audio.muted}
@@ -967,9 +967,9 @@ export function LetterpressGame({
         onOpenTutorial={() => setShowTutorial(true)}
       />
 
-      <div className="flex min-h-0 flex-1 flex-col gap-[6px] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(350px,420px)] lg:gap-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-[6px] lg:grid lg:max-h-[960px] lg:grid-cols-[minmax(0,1fr)_minmax(350px,420px)] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(390px,460px)] xl:gap-8 2xl:max-h-[1080px] 2xl:grid-cols-[minmax(0,1fr)_minmax(460px,560px)] 2xl:gap-10 3xl:max-h-[1320px] 3xl:grid-cols-[minmax(0,1fr)_minmax(560px,680px)] 3xl:gap-12">
         {/* Left Column on Desktop (flattens via display:contents on mobile) */}
-        <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:justify-between lg:gap-3">
+        <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:justify-between lg:gap-3 2xl:gap-4 3xl:gap-5">
           {/* Two-Tier Navigation: Daily/Practice/Archive + Standard/Impossible */}
           {!replayActive && (
             <div className="order-1 flex shrink-0 flex-col gap-1 lg:order-none lg:gap-1.5">
@@ -1067,7 +1067,7 @@ export function LetterpressGame({
           {/* Sleek Single-Line Status Strip */}
           <section
             aria-label="Puzzle status"
-            className="order-2 flex shrink-0 items-center justify-between rounded-lg bg-[#f3eadc]/80 px-2.5 py-1 text-xs lg:order-none lg:rounded-xl lg:border lg:border-[#e3d7c6] lg:px-4 lg:py-2 lg:text-sm"
+            className="order-2 flex shrink-0 items-center justify-between rounded-lg bg-[#f3eadc]/80 px-2.5 py-1 text-xs lg:order-none lg:rounded-xl lg:border lg:border-[#e3d7c6] lg:px-4 lg:py-2 lg:text-sm 2xl:px-5 2xl:py-2.5 2xl:text-base 3xl:px-6 3xl:py-3 3xl:text-lg"
           >
             <div className="flex items-center gap-1.5">
               <span className="font-mono font-bold text-[#231e1a]">
@@ -1334,7 +1334,7 @@ export function LetterpressGame({
         <aside
           aria-label="Puzzle definitions and press log"
           data-testid="desktop-side-panel"
-          className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3"
+          className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3 2xl:gap-4 3xl:gap-5"
         >
           {state.variant === "standard" && (
             <InlineCluesPanel
@@ -1411,7 +1411,7 @@ export function LetterpressGame({
 
           <section
             aria-label="Stamped words and shortcuts"
-            className={`hidden flex-col gap-2 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-3.5 shadow-xs lg:flex ${
+            className={`hidden flex-col gap-2 rounded-2xl border border-[#dfd3c2] bg-[#faf5ec] p-3.5 shadow-xs lg:flex 2xl:gap-3 2xl:p-5 3xl:p-6 ${
               state.variant === "impossible" ? "min-h-0 flex-1" : "shrink-0"
             }`}
           >

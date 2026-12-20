@@ -163,7 +163,7 @@ export function StatsView({
   const totalMedals = Math.max(1, stats.goldMedals + stats.silverMedals + stats.bronzeMedals);
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-md px-4 py-5 text-[#231e1a] lg:max-w-3xl lg:px-6 lg:py-8">
+    <main className="mx-auto min-h-dvh w-full max-w-md px-4 py-5 text-[#231e1a] lg:max-w-3xl lg:px-8 lg:py-8 2xl:max-w-5xl 2xl:py-12 3xl:max-w-6xl">
       <div className="flex items-center justify-between gap-2 border-b border-[#dfd3c2] pb-3">
         <Link
           href="/"

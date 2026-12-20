@@ -165,7 +165,7 @@ export function Board({
     <div
       ref={boardRef}
       data-testid="letterpress-board"
-      className={`@container relative mx-auto aspect-square w-full max-w-[min(312px,38dvh)] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-[clamp(5px,calc(12px-0.25rem),8px)] shadow-[0_10px_24px_rgba(35,30,26,0.24),inset_0_2px_8px_rgba(0,0,0,0.65)] lg:max-w-[min(450px,54dvh)] lg:rounded-3xl lg:p-[clamp(8px,calc(18px-0.375rem),12px)] ${shakeClass}`}
+      className={`@container relative mx-auto aspect-square w-full max-w-[min(312px,38dvh)] touch-none select-none rounded-2xl border-[3px] border-[#3d352e] bg-[#231e1a] p-[clamp(5px,calc(12px-0.25rem),8px)] shadow-[0_10px_24px_rgba(35,30,26,0.24),inset_0_2px_8px_rgba(0,0,0,0.65)] lg:max-w-[min(450px,54dvh)] lg:rounded-3xl lg:p-[clamp(8px,calc(18px-0.375rem),12px)] xl:max-w-[min(520px,56dvh)] 2xl:max-w-[min(660px,58dvh)] 3xl:max-w-[min(840px,58dvh)] 3xl:p-4 ${shakeClass}`}
     >
       {/* Decorative cast-iron corner rivets */}
       <span aria-hidden="true" className="absolute top-[6px] left-[6px] h-[6px] w-[6px] rounded-full bg-[#52483f] lg:top-[8px] lg:left-[8px]" />
