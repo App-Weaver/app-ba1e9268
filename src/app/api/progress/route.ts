@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     const sql = getSql();
     if (!sql) return reply({ error: "Progress database not configured." }, 503);
     await ensureProgressSchema(sql);
-    return reply(await readProgress(sql, owner, collection, cursor));
+    return reply({ ...await readProgress(sql, owner, collection, cursor), owner });
   } catch {
     return reply({ error: "Could not load progress." }, 500);
   }
@@ -74,6 +74,12 @@ export async function POST(request: Request) {
     body = JSON.parse(text + decoder.decode());
   } catch {
     return reply({ error: "Invalid progress payload." }, 400);
+  }
+  if (body && typeof body === "object" && "expectedOwner" in body) {
+    if (typeof body.expectedOwner !== "string") {
+      return reply({ error: "Invalid expected owner." }, 400);
+    }
+    if (body.expectedOwner !== owner) return reply({ outcome: "owner_mismatch", owner }, 409);
   }
   const mutation = parseProgressMutation(body);
   if (!mutation) return reply({ error: "Invalid progress payload." }, 400);

@@ -25,10 +25,14 @@ The server always derives the owner from the session. Responses are private and
 not cacheable.
 
 - `GET /api/progress?collection=checkpoints&cursor=<nextCursor>`: reads one page
-  of `{ items: [{ revision, value }], nextCursor }`. Omit the cursor for the
+  of `{ owner, items: [{ revision, value }], nextCursor }`. The opaque `owner`
+  identifies the canonical resolved save scope. Omit the cursor for the
   first page and stop at `null`. Collections are `checkpoints` (the default),
   `recoveries`, `completions`, and `fields`.
-- `POST /api/progress` accepts one JSON mutation (up to 1 MiB):
+- `POST /api/progress` accepts one JSON mutation (up to 1 MiB). Include the
+  queue's `expectedOwner` in the top-level body. If it differs from the
+  authenticated owner, the request returns `409 { outcome: "owner_mismatch", owner }`
+  without a write. Omitting it is supported for older clients.
   - `{ type: "checkpoint", baseRevision: 0, snapshot: GameState }` stores the
     entire board (including undo history). Send the last read revision on updates.
     A finished board beats an unfinished one; among finished boards, Full Press
@@ -47,7 +51,11 @@ not cacheable.
     or `receipt` with a local leaderboard run key and player name. Fields use
     independent revisions (zero for a new field); a stale edit returns HTTP
     409 and the current `item`. Repeating the current value does not increment
-    its revision.
+  its revision.
+  - Legacy lifetime statistics use a field with scope `legacyBaseline`, a stable
+    import key (per source and variant), and value containing the variant,
+    unmatched counters, best score, completed daily seeds and daily medals.
+    They are saved and read back through `fields` independently of completions.
 
 The existing `/api/runs` and `/api/hub-summary` behavior is unchanged. Progress
 writes do not post public leaderboard scores or replace those endpoints.

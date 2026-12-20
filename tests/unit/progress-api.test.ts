@@ -87,6 +87,7 @@ describe("/api/progress", () => {
 
     const cookieResponse = await GET(request());
     expect(cookieResponse.status).toBe(200);
+    expect(await cookieResponse.json()).toMatchObject({ owner: "neon:letterpress-account" });
     expect(cookieResponse.headers.get("cache-control")).toBe("private, no-store");
     expect((await GET(request(bearer(true)))).status).toBe(200);
     expect((await GET(request(bearer(false)))).status).toBe(200);
@@ -115,6 +116,45 @@ describe("/api/progress", () => {
     expect(mocks.saveProgress.mock.calls.map((call) => call[1])).toEqual([
       "firebase:margin-account", "neon:letterpress-account",
     ]);
+  });
+
+  it("holds a stale owner's write before accessing storage", async () => {
+    neonCookie();
+    const edit = { type: "field", baseRevision: 0, field: { scope: "preference", key: "muted", value: true } };
+    const response = await POST(request({}, { ...edit, expectedOwner: "neon:previous-account" }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ outcome: "owner_mismatch", owner: "neon:letterpress-account" });
+    expect(mocks.getSql).not.toHaveBeenCalled();
+    expect(mocks.saveProgress).not.toHaveBeenCalled();
+    mocks.getSql.mockReturnValue(mocks.sql);
+    mocks.saveProgress.mockResolvedValue({ outcome: "saved" });
+    expect((await POST(request({}, { ...edit, expectedOwner: "neon:letterpress-account" }))).status).toBe(200);
+    expect(mocks.saveProgress).toHaveBeenCalledOnce();
+  });
+
+  it("validates and round trips the legacy baseline field", async () => {
+    neonCookie();
+    mocks.getSql.mockReturnValue(mocks.sql);
+    const value = {
+      variant: "standard", totalRuns: 42, totalFullPresses: 10, totalTilesLocked: 500,
+      totalIntersections: 19, bestScore: 900, goldMedals: 10, silverMedals: 12,
+      bronzeMedals: 20, totalSlidesUsed: 300, totalParSlides: 400,
+      completedDailySeeds: ["2026-12-01"], dailyMedals: { "2026-12-01": "gold" },
+    };
+    const field = { scope: "legacyBaseline", key: "device-standard", value };
+    const item = { revision: 1, value: field };
+    mocks.saveProgress.mockResolvedValue({ outcome: "saved", item });
+    expect(await (await POST(request({}, { type: "field", baseRevision: 0, field }))).json())
+      .toEqual({ outcome: "saved", item });
+    expect(mocks.saveProgress).toHaveBeenCalledWith(mocks.sql, "neon:letterpress-account",
+      { type: "field", baseRevision: 0, field });
+    mocks.readProgress.mockResolvedValue({ items: [item], nextCursor: null });
+    expect(await (await GET(new Request(url + "?collection=fields"))).json()).toEqual({
+      owner: "neon:letterpress-account", items: [item], nextCursor: null,
+    });
+    expect((await POST(request({}, {
+      type: "field", baseRevision: 0, field: { ...field, value: { ...value, totalRuns: -1 } },
+    }))).status).toBe(400);
   });
 
   it("derives checkpoint identity from the snapshot and ownership from the session", async () => {

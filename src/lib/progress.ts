@@ -1,22 +1,32 @@
 import { BOARD_SIZE, type GameState, type GameVariant } from "@/engine/types";
-import { type CompletedRunSummary } from "@/lib/mastery";
+import type { CompletedRunSummary, PressMetaStats } from "@/lib/mastery";
 import { isValidThemeId, type ThemeId } from "@/lib/theme";
 
 export type ProgressCollection = "checkpoints" | "recoveries" | "completions" | "fields";
 
 type BoardKey = [GameState["mode"], GameVariant, string];
 type Completion = CompletedRunSummary & { variant: GameVariant };
-type Field =
+export const baselineCounters = [
+  "totalRuns", "totalFullPresses", "totalTilesLocked", "totalIntersections",
+  "goldMedals", "silverMedals", "bronzeMedals", "totalSlidesUsed", "totalParSlides",
+] as const satisfies readonly (keyof PressMetaStats)[];
+
+export type LegacyBaseline = Pick<PressMetaStats,
+  typeof baselineCounters[number] | "bestScore" | "completedDailySeeds" | "dailyMedals"
+> & { variant: GameVariant };
+
+export type ProgressField =
   | { scope: "practice"; key: GameVariant; value: string | null }
   | { scope: "receipt"; key: string; value: string }
   | { scope: "preference"; key: "muted" | "tutorialSeen"; value: boolean }
   | { scope: "preference"; key: "theme"; value: ThemeId }
-  | { scope: "preference"; key: "playerName"; value: string };
+  | { scope: "preference"; key: "playerName"; value: string }
+  | { scope: "legacyBaseline"; key: string; value: LegacyBaseline };
 
 export type ProgressMutation =
   | { type: "checkpoint"; key: BoardKey; baseRevision: number; snapshot: Record<string, unknown>; rank: number; score: number }
   | { type: "completion"; key: [...BoardKey, Completion["status"], number]; summary: Completion }
-  | { type: "field"; baseRevision: number; field: Field };
+  | { type: "field"; baseRevision: number; field: ProgressField };
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -68,10 +78,23 @@ function historySnapshot(value: unknown): boolean {
     (value.nudgesUsed === undefined || integer(value.nudgesUsed));
 }
 
-function parseField(value: unknown): Field | null {
+function parseBaseline(value: unknown): value is LegacyBaseline {
+  return record(value) && variant(value.variant) &&
+    baselineCounters.every((key) => integer(value[key])) && integer(value.bestScore) &&
+    Array.isArray(value.completedDailySeeds) && value.completedDailySeeds.every(seed) &&
+    record(value.dailyMedals) && Object.entries(value.dailyMedals).every(([key, medal]) =>
+      seed(key) && (medal === "gold" || medal === "silver" || medal === "bronze"));
+}
+
+function parseField(value: unknown): ProgressField | null {
   if (!record(value)) return null;
   const { scope, key } = value;
   const field = value.value;
+  if (scope === "legacyBaseline" && seed(key) && parseBaseline(field)) {
+    const { variant, bestScore, completedDailySeeds, dailyMedals } = field;
+    const counters = Object.fromEntries(baselineCounters.map((counter) => [counter, field[counter]]));
+    return { scope, key, value: { ...counters, variant, bestScore, completedDailySeeds, dailyMedals } as LegacyBaseline };
+  }
   if (scope === "practice" && variant(key) && (field === null || seed(field))) {
     return { scope, key, value: field };
   }
