@@ -62,7 +62,7 @@ export function getSessionUserIds(session: VerifiedSession): string[] {
   return Array.from(ids);
 }
 
-async function resolveLinkedNeonUserId(email: string): Promise<string | null> {
+async function resolveLinkedNeonUserId(email: string, strictLookup: boolean): Promise<string | null> {
   const normalized = email.trim().toLowerCase();
   if (!normalized) return null;
   const sql = getSql();
@@ -80,7 +80,8 @@ async function resolveLinkedNeonUserId(email: string): Promise<string | null> {
       return first.id.trim();
     }
     return null;
-  } catch {
+  } catch (error) {
+    if (strictLookup) throw error;
     return null;
   }
 }
@@ -274,11 +275,11 @@ async function getBearerSessionFromHeaders(): Promise<VerifiedSession | null> {
   }
 }
 
-export async function getServerSession(): Promise<VerifiedSession | null> {
+export async function getServerSession({ strictFirebaseLinkLookup = false } = {}): Promise<VerifiedSession | null> {
   const bearerSession = await getBearerSessionFromHeaders();
   if (bearerSession) {
     if (bearerSession.user.emailVerified && bearerSession.user.email) {
-      const linkedNeonId = await resolveLinkedNeonUserId(bearerSession.user.email);
+      const linkedNeonId = await resolveLinkedNeonUserId(bearerSession.user.email, strictFirebaseLinkLookup);
       if (linkedNeonId && linkedNeonId !== bearerSession.user.id) {
         return {
           ...bearerSession,

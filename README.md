@@ -8,3 +8,59 @@ npm run dev
 ```
 
 See `AGENTS.md` for what the starter already provides.
+
+## Progress save API
+
+On Vercel set `DATABASE_URL` for Neon Postgres, `NEON_AUTH_BASE_URL` and
+`NEON_AUTH_COOKIE_SECRET` for standalone sign-in, and `FIREBASE_PROJECT_ID` to
+The Margin's Firebase project ID for hub sign-in. The first authenticated
+progress request creates the progress table and index, following the existing
+Neon schema setup pattern. `DATABASE_URL` must use a role that can create them.
+
+`/api/progress` accepts a Neon Auth session cookie or a Firebase ID token in
+`Authorization: Bearer ...`. The existing verified-email link lets both sign-in
+methods reach the same Neon account. An unlinked Firebase identity has its own
+save scope; this API does not migrate earlier saves when a link is later made.
+The server always derives the owner from the session. Responses are private and
+not cacheable.
+
+- `GET /api/progress?collection=checkpoints&cursor=<nextCursor>`: reads one page
+  of `{ owner, items: [{ revision, value }], nextCursor }`. The opaque `owner`
+  identifies the canonical resolved save scope. Omit the cursor for the
+  first page and stop at `null`. Collections are `checkpoints` (the default),
+  `recoveries`, `completions`, and `fields`.
+- `POST /api/progress` accepts one JSON mutation (up to 1 MiB). Include the
+  queue's `expectedOwner` in the top-level body. If it differs from the
+  authenticated owner, the request returns `409 { outcome: "owner_mismatch", owner }`
+  without a write. Omitting it is supported for older clients.
+  - `{ type: "checkpoint", baseRevision: 0, snapshot: GameState }` stores the
+    entire board (including undo history). Send the last read revision on updates.
+    A finished board beats an unfinished one; among finished boards, Full Press
+    beats Proof Sheet, then higher score wins, with the snapshot's canonical
+    JSON hash as a stable final tie-break. Stale unfinished snapshots are kept
+    in `recoveries` rather than merged, including an unfinished canonical board
+    displaced by a stale completion of the same board. The response returns the
+    canonical `item` and an outcome of `saved`, `recovered`, or `superseded`.
+  - `{ type: "completion", summary: CompletedRunSummary }` saves a completion
+    with an explicit `variant`, independently of the checkpoint. Replays with
+    the same mode, variant, seed, status, and score are no-ops, matching the
+    local run identity. The first recorded summary is retained.
+  - `{ type: "field", baseRevision: 0, field: { scope, key, value } }` saves
+    one field. Use scope `practice` with a variant key and seed (or `null` to
+    clear), `preference` with `muted`, `theme`, `tutorialSeen`, or `playerName`,
+    or `receipt` with a local leaderboard run key and player name. Fields use
+    independent revisions (zero for a new field); a stale edit returns HTTP
+    409 and the current `item`. Repeating the current value does not increment
+  its revision.
+  - Legacy lifetime statistics use a field with scope `legacyBaseline`, a stable
+    import key (per source and variant), and value containing the variant,
+    unmatched counters, best score, completed daily seeds and daily medals.
+    They are saved and read back through `fields` independently of completions.
+
+The existing `/api/runs` and `/api/hub-summary` behavior is unchanged. Progress
+writes do not post public leaderboard scores or replace those endpoints.
+
+The progress storage tests run with `npm run test:unit` when
+`LETTERPRESS_TEST_DATABASE_URL` points at a dedicated test Neon database.
+They create the progress schema and write and clean up test owners; never point
+them at production.
