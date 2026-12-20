@@ -205,7 +205,9 @@ export function createProgressStore(storage: Storage, notify = () => {}) {
         method: "POST", signal, headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...mutation, expectedOwner: owner }),
       });
-      if (signal?.aborted || (!response.ok && response.status !== 409)) return;
+      if (signal?.aborted) return;
+      if (response.status === 413) continue;
+      if (!response.ok && response.status !== 409) return;
       const result: unknown = await response.json();
       if (signal?.aborted || !isObject(result) || result.outcome === "owner_mismatch") return;
       const profile = read(scope);
